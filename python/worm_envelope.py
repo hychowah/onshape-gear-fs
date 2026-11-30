@@ -37,9 +37,22 @@ def worm_set_size(module, starts, teeth, diameter=None, axis_distance=None, clea
     return diameter, wheel_radius, diameter / 2 + wheel_radius + offset
 
 
+def apply_wheel_backlash(hob, backlash):
+    """Broaden the generating thread by the requested wheel pitch-circle play."""
+    if backlash < 0:
+        raise ValueError('Wheel backlash must be nonnegative')
+    half_phase = math.pi * backlash / hob['lead']
+    hob['phase'] -= half_phase
+    hob['fall_start'] += 2 * half_phase
+    if hob['fall_start'] <= hob['flank'] + 1e-10:
+        raise ValueError('Wheel root-clearance cutter has no tip land')
+    if hob['fall_start'] + hob['flank'] >= 2 * hob['half_pitch'] - 1e-10:
+        raise ValueError('Wheel backlash leaves no land between generating threads')
+
+
 class WormEnvelope:
     def __init__(self, module=1, starts=3, teeth=20, diameter=12, face=5,
-                 pressure_angle=math.radians(20), clearance=0.25, head=0, left_handed=False, wheel_shift=0):
+                 pressure_angle=math.radians(20), clearance=0.25, head=0, left_handed=False, wheel_shift=0, backlash=0):
         self.module, self.starts, self.teeth, self.face = module, starts, teeth, face
         self.diameter = diameter
         self.d = worm_dimensions(module, starts, diameter, pressure_angle, clearance, head)
@@ -50,7 +63,8 @@ class WormEnvelope:
             raise ValueError('Wheel profile shift leaves no positive wheel root or blank radius')
         self.q = -starts / teeth  # compute right handed; mirror local X for left handed
         self.kappa = 2 * math.pi / self.d['lead']
-        self.phase = -(self.d['half_pitch'] + self.d['flank']) / 2
+        apply_wheel_backlash(self.d, backlash)
+        self.phase = self.d['phase']
         self.hand = -1 if left_handed else 1
         if face / 2 >= self.d['root'] * 0.9:
             raise ValueError('Wheel face is too wide for the worm root diameter')
@@ -60,7 +74,7 @@ class WormEnvelope:
         b = (1 if side == 0 else -1) * self.d['flank'] / (self.d['tip'] - self.d['root'])
         A = self.phase + b * (r - self.d['root'])
         if side:
-            A += self.d['half_pitch'] + self.d['flank']
+            A += self.d['fall_start'] + self.d['flank']
         den = -math.cos(theta) + r * math.sin(theta) * b
         if abs(den) < 1e-10:
             raise ValueError('Singular worm-wheel contact branch')
@@ -76,7 +90,7 @@ class WormEnvelope:
 
     def tip_edge(self, w, side, z):
         theta = -math.acos(w / self.d['tip'])
-        A = self.phase + (self.d['flank'] if side == 0 else self.d['half_pitch'])
+        A = self.phase + (self.d['flank'] if side == 0 else self.d['fall_start'])
         phi = theta - A - self.kappa * z + math.pi / 2
         return self.to_wheel(self.d['tip'], theta, z, phi)
 
@@ -175,10 +189,10 @@ def check_envelope(model):
                     eta = (math.atan2(Y,w)-model.kappa*Z-phi+math.pi/2-model.phase) % (2*d['half_pitch'])
                     if eta < d['flank']:
                         tool_r = d['root']+(d['tip']-d['root'])*eta/d['flank']
-                    elif eta < d['half_pitch']:
+                    elif eta < d['fall_start']:
                         tool_r = d['tip']
-                    elif eta < d['half_pitch']+d['flank']:
-                        tool_r = d['tip']-(d['tip']-d['root'])*(eta-d['half_pitch'])/d['flank']
+                    elif eta < d['fall_start']+d['flank']:
+                        tool_r = d['tip']-(d['tip']-d['root'])*(eta-d['fall_start'])/d['flank']
                     else:
                         tool_r = d['root']
                     if tool_r-r > 0.0005:
@@ -278,8 +292,9 @@ class WheelSpaceCutter:
 
     def __init__(self, module=1, starts=3, teeth=20, diameter=12, face=5,
                  pressure_angle=math.radians(20), clearance=0.25, head=0,
-                 left_handed=False, wheel_shift=0, throated=False, rim_diameter=None, standard=False):
+                 left_handed=False, wheel_shift=0, throated=False, rim_diameter=None, standard=False, backlash=0):
         self.module, self.starts, self.teeth = module, starts, teeth
+        self.backlash = backlash
         self.blank_face, self.diameter = face, diameter
         self.d = worm_dimensions(module, starts, diameter, pressure_angle, clearance, head, standard)
         self.actual_worm = self.d.copy()
@@ -291,8 +306,7 @@ class WheelSpaceCutter:
             self.d['tip'] += extension
             self.d['flank'] += slope * extension
             self.d['fall_start'] -= slope * extension
-            if self.d['fall_start'] <= self.d['flank'] + 1e-10:
-                raise ValueError('Wheel root-clearance cutter has no tip land')
+        apply_wheel_backlash(self.d, backlash)
         self.wheel_shift = wheel_shift
         _, self.pitch_radius, self.center = worm_set_size(module, starts, teeth, diameter, wheel_shift=wheel_shift)
         self.outer = self.pitch_radius + (1 + head + wheel_shift) * module
@@ -369,6 +383,9 @@ class WheelSpaceCutter:
     @lru_cache(maxsize=131072)
     def angles(self, rho, w):
         if self.direct_envelope:
+            if w < 0:
+                high, low = self.angles(rho, -w)
+                return [math.pi-low, math.pi-high]
             direct = self.direct_angles(rho, w)
             if direct is not None:
                 return direct
@@ -435,11 +452,14 @@ class WheelSpaceCutter:
         floor = self.floor(w)
         zmax = math.sqrt(max(0,rho*rho-floor*floor))
         target = rho*rho
+        # At z = ±zmax both endpoints lie on the hob tip with y = floor.
+        half_spread = abs(math.atan2(zmax, floor) + self.q*self.kappa*zmax)
+        tip_theta = math.atan2(floor-self.center, w)
         angles = []
         for side in (0,1):
-            # The hob-tip endpoints compete with every contact branch.
-            candidates = [self.angular_value(rho,w,-zmax,side)[0],
-                          self.angular_value(rho,w,zmax,side)[0]]
+            tip_phase = self.phase + (self.d['flank'] if side == 0 else self.d['fall_start'])
+            middle = math.pi/2-self.q*(tip_theta-tip_phase+math.pi/2)
+            candidates = [middle+half_spread if side == 0 else middle-half_spread]
             for (lo,rl),(hi,rh) in zip(sections[side],sections[side][1:]):
                 if not min(rl,rh) <= target <= max(rl,rh):
                     continue
@@ -584,8 +604,13 @@ def fit_throated_cutter(model):
 
 def fit_space_cutter(model):
     node_cache = {}
-    for i in range(33):
-        w = model.face*(i/32-0.5)
+    check_face = min(model.face, model.blank_face) if model.backlash > 0 else model.face
+    sections = [check_face*(i/32-0.5) for i in range(33)]
+    if model.backlash > 0 and model.throated:
+        shoulder = math.sqrt((model.center-model.throat)**2 - (model.center-model.outer)**2)
+        if shoulder < check_face/2:
+            sections.extend((-shoulder, shoulder))
+    for w in sections:
         rim = model.blank_radius(w)
         if model.floor(w) < rim:
             a,b = model.angles(rim,w)

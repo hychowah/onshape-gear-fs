@@ -214,17 +214,6 @@ function buildWormWheel(context is Context, id is Id, definition is map, place i
     const wheelOuter = wheelR + module * (1 + definition.head + wheelShift);
     if (center <= wormGeometry.tip || wheelOuter <= 0)
         throw regenError("Wheel profile shift leaves no positive wheel root or blank radius. Increase the shift or tooth count.");
-    wormSetTimer("worm solid", true);
-    buildWorm(context, id + "worm", definition, world, 1, prefix, wormLen, wormD);
-    wormSetTimer("worm solid", false);
-    const wormLead = wormGeometry.lead;
-    const wormHand = definition.reversePitch ? -1 : 1;
-    const wormPhase = -PI / 2 - wormHand * PI * wormLen / wormLead;
-    opTransform(context, id + "centerWorm", {
-            "bodies" : qCreatedBy(id + "worm" + "core", EntityType.BODY),
-            "transform" : transform(vector(0, 0, -wormLen / 2) * millimeter) * rotationAround(line(vector(0, 0, 0) * meter, vector(0, 0, 1)), wormPhase * radian)
-        });
-
     var envelope = wormGeometry;
     envelope.standard = definition.standardWorm == true;
     if (envelope.standard)
@@ -236,9 +225,29 @@ function buildWormWheel(context is Context, id is Id, definition is map, place i
         envelope.tip += extension;
         envelope.flank += slope * extension;
         envelope.fallStart -= slope * extension;
-        if (envelope.fallStart <= envelope.flank + 1e-10)
-            throw regenError("Wheel root-clearance cutter has no tip land. Reduce clearance or pressure angle.");
     }
+    // Broaden the virtual hob symmetrically. A half phase of pi*j/lead
+    // rotates each generated wheel flank by j/(2*wheelR) in opposite directions.
+    const backlash = definition.wheelBacklash == undefined ? 0 : mm(definition.wheelBacklash);
+    const halfPhase = PI * backlash / wormGeometry.lead;
+    envelope.backlash = backlash;
+    envelope.phase -= halfPhase;
+    envelope.fallStart += 2 * halfPhase;
+    if (envelope.fallStart <= envelope.flank + 1e-10)
+        throw regenError("Wheel root-clearance cutter has no tip land. Reduce clearance or pressure angle.");
+    if (envelope.fallStart + envelope.flank >= 2 * envelope.halfPitch - 1e-10)
+        throw regenError("Wheel backlash leaves no land between generating threads. Reduce Wheel backlash.", ["wheelBacklash"]);
+    wormSetTimer("worm solid", true);
+    buildWorm(context, id + "worm", definition, world, 1, prefix, wormLen, wormD);
+    wormSetTimer("worm solid", false);
+    const wormLead = wormGeometry.lead;
+    const wormHand = definition.reversePitch ? -1 : 1;
+    const wormPhase = -PI / 2 - wormHand * PI * wormLen / wormLead;
+    opTransform(context, id + "centerWorm", {
+            "bodies" : qCreatedBy(id + "worm" + "core", EntityType.BODY),
+            "transform" : transform(vector(0, 0, -wormLen / 2) * millimeter) * rotationAround(line(vector(0, 0, 0) * meter, vector(0, 0, 1)), wormPhase * radian)
+        });
+
     envelope.teeth = teeth;
     envelope.starts = starts;
     envelope.face = face;

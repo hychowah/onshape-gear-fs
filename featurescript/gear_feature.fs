@@ -181,6 +181,8 @@ export const gear = defineFeature(function(context is Context, id is Id, definit
                     isLength(definition.wheelRimDiameter, { (millimeter) : [1, 12, 1000] } as LengthBoundSpec);
                 }
             }
+            annotation { "Name" : "Wheel backlash", "Description" : "Total circumferential free travel at the wheel pitch circle with the worm held fixed. Split equally between the two wheel flanks." }
+            isLength(definition.wheelBacklash, { (millimeter) : [0, 0, 100] } as LengthBoundSpec);
             annotation { "Name" : "Wheel profile shift coefficient", "Description" : "Normal profile shift of the wheel, in multiples of Module. Positive values increase the generating center distance and blank radius for a fixed worm diameter. With Axis distance fixed, the worm diameter is recalculated. Zero preserves the unshifted geometry." }
             isReal(definition.wheelShift, SHIFT_BOUNDS);
             annotation { "Name" : "Size by", "UIHint" : UIHint.HORIZONTAL_ENUM }

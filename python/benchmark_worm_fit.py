@@ -17,24 +17,34 @@ import types
 import worm_envelope as current
 
 
-def run_fit(module, params):
+def count_evaluations(module, params):
     class Counted(module.WheelSpaceCutter):
         full_values = 0
+        direct_solves = 0
+
+        def direct_angles(self, *args):
+            self.direct_solves += 1
+            return super().direct_angles(*args)
+
         def angular_value(self, *args):
             self.full_values += 1
             return super().angular_value(*args)
     model = Counted(**params)
+    run_fit(module, model)
+    return model.full_values, model.direct_solves
+
+
+def run_fit(module, model):
     start = time.perf_counter()
     result = module.fit_space_cutter(model)
     elapsed = time.perf_counter() - start
-    values = model.full_values
     # Cached methods retain instances. Clear only after timing and keep each
     # trial cold; fitting includes all cache population costs.
     model.angles.cache_clear()
     model.point.cache_clear()
     if hasattr(model, 'contact_section'):
         model.contact_section.cache_clear()
-    return result, elapsed, values
+    return result, elapsed
 
 
 def surface_nodes(result):
@@ -74,7 +84,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--baseline', default='HEAD')
     parser.add_argument('--repeat', type=int, default=5)
-    parser.add_argument('--case', choices=('legacy', 'curved', 'fine', 'shifted', 'three-start'), default='legacy')
+    parser.add_argument('--case', choices=('legacy', 'default', 'curved', 'fine', 'shifted', 'three-start'), default='legacy')
     args = parser.parse_args()
     if args.repeat < 1:
         parser.error('--repeat must be positive')
@@ -87,6 +97,7 @@ def main():
     params = dict(module=.3, starts=1, teeth=33, diameter=diameter, face=5)
     if args.case != 'legacy':
         cases = {
+            'default': (1,20,1,12,None,0,None),
             'curved': (.5,20,1,None,8,0,12),
             'fine': (.3,33,1,None,8,0,None),
             'shifted': (.57,18,1,None,8,-.14,None),
@@ -96,22 +107,26 @@ def main():
         diameter,_,_ = current.worm_set_size(m,s,n,diameter=d,axis_distance=a,wheel_shift=x)
         params = dict(module=m,starts=s,teeth=n,diameter=diameter,face=5,
                       wheel_shift=x,standard=True,throated=True,rim_diameter=rim)
-    results, times, calls = {}, {'before': [], 'after': []}, {}
+    results, times, calls, solves = {}, {'before': [], 'after': []}, {}, {}
     for trial in range(args.repeat):
         order = [('before', before), ('after', current)]
         if trial % 2:
             order.reverse()
         for label, module in order:
             gc.collect()
-            results[label], elapsed, calls[label] = run_fit(module, params)
+            results[label], elapsed = run_fit(module, module.WheelSpaceCutter(**params))
             times[label].append(elapsed)
+    # Count in separate trials: wrapping angular_value penalizes the version
+    # that calls it more often, distorting the timing comparison.
+    for label, module in [('before', before), ('after', current)]:
+        calls[label], solves[label] = count_evaluations(module, params)
     old, new = results['before'], results['after']
     if len(old[0]) != len(new[0]):
         raise RuntimeError('The number of cutter surfaces changed')
     report = dict(scope='Local Python fitting only; excludes FeatureScript and CAD kernel',
                   baseline=args.baseline, case=args.case, repeat=args.repeat, parameters=params,
                   median_seconds={k: statistics.median(v) for k, v in times.items()},
-                  full_angular_evaluations=calls,
+                  full_angular_evaluations=calls, direct_angle_solves=solves,
                   compact_control_points={k: sum((2*len(u))*(2*len(v)) for u,v in surface_nodes(r))
                                           for k,r in results.items()},
                   intervals_by_patch=[(len(u)-1,len(v)-1) for u,v in surface_nodes(new)],

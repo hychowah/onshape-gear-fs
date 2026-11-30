@@ -1768,13 +1768,16 @@ function wheelDirectSpaceAngles(p is map, rho is number, w is number, cache is b
     const floorR = p.center - sqrt(p.tip * p.tip - w * w);
     const zMax = sqrt(max(0, rho * rho - floorR * floorR));
     const target = rho * rho;
+    // At both tip endpoints y = floorR and the worm radius is p.tip.
+    // Reversing z reverses only the azimuth and screw-motion offsets.
+    const halfSpread = abs(fsAtan2(zMax, floorR) + p.q * p.kappa * zMax);
+    const tipTheta = fsAtan2(floorR - p.center, w);
     var angles = [];
     for (var side = 0; side < 2; side += 1)
     {
-        // Both hob-tip endpoints compete with every direct contact branch.
-        const end0 = wheelSpaceAngularValue(p, rho, w, -zMax, side).angle;
-        const end1 = wheelSpaceAngularValue(p, rho, w, zMax, side).angle;
-        var best = side == 0 ? max(end0, end1) : min(end0, end1);
+        const tipPhase = p.phase + (side == 0 ? p.flank : p.fallStart);
+        const middle = PI / 2 - p.q * (tipTheta - tipPhase + PI / 2);
+        var best = side == 0 ? middle + halfSpread : middle - halfSpread;
         const section = sections[side];
         for (var i = 0; i < size(section) - 1; i += 1)
         {
@@ -1829,6 +1832,13 @@ function wheelDirectSpaceAngles(p is map, rho is number, w is number, cache is b
 
 function wheelSpaceAngles(p is map, rho is number, w is number, cache is box) returns array
 {
+    // The centered hob has opposite flank phases. Reversing w and worm
+    // axial position exchanges the flanks and reflects the angle about pi/2.
+    if (p.standard == true && w < 0)
+    {
+        const opposite = wheelSpaceAngles(p, rho, -w, cache);
+        return [PI - opposite[1], PI - opposite[0]];
+    }
     const key = [rho, w];
     if (cache[][key] is array)
         return cache[][key];
@@ -2041,17 +2051,27 @@ function fittedThroatedSpace(p is map, cache is box) returns map
 function fittedWheelSpace(p is map) returns map
 {
     const cache = new box({});
-    // Check the actual blank rim, not the artificial cutter roof.
+    // At a curved blank's shoulder the top land can be narrower than at
+    // either neighboring sample. A narrow blank can also end inside the cutter.
+    const checkFace = p.backlash > 0 ? min(p.face, p.blankFace) : p.face;
+    var sections = [];
     for (var i = 0; i <= 32; i += 1)
+        sections = append(sections, checkFace * (i / 32 - 0.5));
+    if (p.backlash > 0 && p.throated)
     {
-        const w = p.face * (i / 32 - 0.5);
+        const shoulder = sqrt((p.center - p.throat) ^ 2 - (p.center - p.outer) ^ 2);
+        if (shoulder < checkFace / 2)
+            sections = concatenateArrays(sections, [-shoulder, shoulder]);
+    }
+    for (var w in sections)
+    {
         const floorR = p.center - sqrt(p.tip * p.tip - w * w);
         const rim = wheelBlankRadius(p, w);
         if (floorR < rim)
         {
             const angles = wheelSpaceAngles(p, rim, w, cache);
             if (angles[0] - angles[1] >= 2 * PI / p.teeth - 1e-5)
-                throw regenError("Generated tooth spaces remove the wheel top lands. Adjust addendum or worm diameter.");
+                throw regenError("Generated tooth spaces remove the wheel top lands. Reduce wheel backlash or adjust addendum or worm diameter.");
         }
     }
     if (p.throated)
@@ -2309,17 +2329,6 @@ function buildWormWheel(context is Context, id is Id, definition is map, place i
     const wheelOuter = wheelR + module * (1 + definition.head + wheelShift);
     if (center <= wormGeometry.tip || wheelOuter <= 0)
         throw regenError("Wheel profile shift leaves no positive wheel root or blank radius. Increase the shift or tooth count.");
-    wormSetTimer("worm solid", true);
-    buildWorm(context, id + "worm", definition, world, 1, prefix, wormLen, wormD);
-    wormSetTimer("worm solid", false);
-    const wormLead = wormGeometry.lead;
-    const wormHand = definition.reversePitch ? -1 : 1;
-    const wormPhase = -PI / 2 - wormHand * PI * wormLen / wormLead;
-    opTransform(context, id + "centerWorm", {
-            "bodies" : qCreatedBy(id + "worm" + "core", EntityType.BODY),
-            "transform" : transform(vector(0, 0, -wormLen / 2) * millimeter) * rotationAround(line(vector(0, 0, 0) * meter, vector(0, 0, 1)), wormPhase * radian)
-        });
-
     var envelope = wormGeometry;
     envelope.standard = definition.standardWorm == true;
     if (envelope.standard)
@@ -2331,9 +2340,29 @@ function buildWormWheel(context is Context, id is Id, definition is map, place i
         envelope.tip += extension;
         envelope.flank += slope * extension;
         envelope.fallStart -= slope * extension;
-        if (envelope.fallStart <= envelope.flank + 1e-10)
-            throw regenError("Wheel root-clearance cutter has no tip land. Reduce clearance or pressure angle.");
     }
+    // Broaden the virtual hob symmetrically. A half phase of pi*j/lead
+    // rotates each generated wheel flank by j/(2*wheelR) in opposite directions.
+    const backlash = definition.wheelBacklash == undefined ? 0 : mm(definition.wheelBacklash);
+    const halfPhase = PI * backlash / wormGeometry.lead;
+    envelope.backlash = backlash;
+    envelope.phase -= halfPhase;
+    envelope.fallStart += 2 * halfPhase;
+    if (envelope.fallStart <= envelope.flank + 1e-10)
+        throw regenError("Wheel root-clearance cutter has no tip land. Reduce clearance or pressure angle.");
+    if (envelope.fallStart + envelope.flank >= 2 * envelope.halfPitch - 1e-10)
+        throw regenError("Wheel backlash leaves no land between generating threads. Reduce Wheel backlash.", ["wheelBacklash"]);
+    wormSetTimer("worm solid", true);
+    buildWorm(context, id + "worm", definition, world, 1, prefix, wormLen, wormD);
+    wormSetTimer("worm solid", false);
+    const wormLead = wormGeometry.lead;
+    const wormHand = definition.reversePitch ? -1 : 1;
+    const wormPhase = -PI / 2 - wormHand * PI * wormLen / wormLead;
+    opTransform(context, id + "centerWorm", {
+            "bodies" : qCreatedBy(id + "worm" + "core", EntityType.BODY),
+            "transform" : transform(vector(0, 0, -wormLen / 2) * millimeter) * rotationAround(line(vector(0, 0, 0) * meter, vector(0, 0, 1)), wormPhase * radian)
+        });
+
     envelope.teeth = teeth;
     envelope.starts = starts;
     envelope.face = face;
@@ -3139,6 +3168,8 @@ export const gear = defineFeature(function(context is Context, id is Id, definit
                     isLength(definition.wheelRimDiameter, { (millimeter) : [1, 12, 1000] } as LengthBoundSpec);
                 }
             }
+            annotation { "Name" : "Wheel backlash", "Description" : "Total circumferential free travel at the wheel pitch circle with the worm held fixed. Split equally between the two wheel flanks." }
+            isLength(definition.wheelBacklash, { (millimeter) : [0, 0, 100] } as LengthBoundSpec);
             annotation { "Name" : "Wheel profile shift coefficient", "Description" : "Normal profile shift of the wheel, in multiples of Module. Positive values increase the generating center distance and blank radius for a fixed worm diameter. With Axis distance fixed, the worm diameter is recalculated. Zero preserves the unshifted geometry." }
             isReal(definition.wheelShift, SHIFT_BOUNDS);
             annotation { "Name" : "Size by", "UIHint" : UIHint.HORIZONTAL_ENUM }

@@ -207,13 +207,16 @@ function wheelDirectSpaceAngles(p is map, rho is number, w is number, cache is b
     const floorR = p.center - sqrt(p.tip * p.tip - w * w);
     const zMax = sqrt(max(0, rho * rho - floorR * floorR));
     const target = rho * rho;
+    // At both tip endpoints y = floorR and the worm radius is p.tip.
+    // Reversing z reverses only the azimuth and screw-motion offsets.
+    const halfSpread = abs(fsAtan2(zMax, floorR) + p.q * p.kappa * zMax);
+    const tipTheta = fsAtan2(floorR - p.center, w);
     var angles = [];
     for (var side = 0; side < 2; side += 1)
     {
-        // Both hob-tip endpoints compete with every direct contact branch.
-        const end0 = wheelSpaceAngularValue(p, rho, w, -zMax, side).angle;
-        const end1 = wheelSpaceAngularValue(p, rho, w, zMax, side).angle;
-        var best = side == 0 ? max(end0, end1) : min(end0, end1);
+        const tipPhase = p.phase + (side == 0 ? p.flank : p.fallStart);
+        const middle = PI / 2 - p.q * (tipTheta - tipPhase + PI / 2);
+        var best = side == 0 ? middle + halfSpread : middle - halfSpread;
         const section = sections[side];
         for (var i = 0; i < size(section) - 1; i += 1)
         {
@@ -268,6 +271,13 @@ function wheelDirectSpaceAngles(p is map, rho is number, w is number, cache is b
 
 function wheelSpaceAngles(p is map, rho is number, w is number, cache is box) returns array
 {
+    // The centered hob has opposite flank phases. Reversing w and worm
+    // axial position exchanges the flanks and reflects the angle about pi/2.
+    if (p.standard == true && w < 0)
+    {
+        const opposite = wheelSpaceAngles(p, rho, -w, cache);
+        return [PI - opposite[1], PI - opposite[0]];
+    }
     const key = [rho, w];
     if (cache[][key] is array)
         return cache[][key];
@@ -480,17 +490,27 @@ function fittedThroatedSpace(p is map, cache is box) returns map
 function fittedWheelSpace(p is map) returns map
 {
     const cache = new box({});
-    // Check the actual blank rim, not the artificial cutter roof.
+    // At a curved blank's shoulder the top land can be narrower than at
+    // either neighboring sample. A narrow blank can also end inside the cutter.
+    const checkFace = p.backlash > 0 ? min(p.face, p.blankFace) : p.face;
+    var sections = [];
     for (var i = 0; i <= 32; i += 1)
+        sections = append(sections, checkFace * (i / 32 - 0.5));
+    if (p.backlash > 0 && p.throated)
     {
-        const w = p.face * (i / 32 - 0.5);
+        const shoulder = sqrt((p.center - p.throat) ^ 2 - (p.center - p.outer) ^ 2);
+        if (shoulder < checkFace / 2)
+            sections = concatenateArrays(sections, [-shoulder, shoulder]);
+    }
+    for (var w in sections)
+    {
         const floorR = p.center - sqrt(p.tip * p.tip - w * w);
         const rim = wheelBlankRadius(p, w);
         if (floorR < rim)
         {
             const angles = wheelSpaceAngles(p, rim, w, cache);
             if (angles[0] - angles[1] >= 2 * PI / p.teeth - 1e-5)
-                throw regenError("Generated tooth spaces remove the wheel top lands. Adjust addendum or worm diameter.");
+                throw regenError("Generated tooth spaces remove the wheel top lands. Reduce wheel backlash or adjust addendum or worm diameter.");
         }
     }
     if (p.throated)

@@ -79,6 +79,21 @@ class DirectContactTests(unittest.TestCase):
         self.assertEqual(m.blank_face,5)
         self.assertAlmostEqual(m.center,8)
 
+    def test_reflection_matches_explicit_negative_sections_with_backlash(self):
+        m = WheelSpaceCutter(module=.5, starts=1, teeth=20, diameter=6,
+                             standard=True, throated=True, backlash=.03)
+        paths = set()
+        for w in (-m.face/2, -1.25, -.3, 0):
+            for t in (0, .17, .5, .93, 1):
+                rho = m.floor(w) + t*(m.roof(w)-m.floor(w))
+                expected = m.direct_angles(rho, w)
+                paths.add(expected is None)
+                if expected is None:
+                    expected = m.swept_angles(rho, w)
+                for result, reference in zip(m.angles(rho, w), expected):
+                    self.assertAlmostEqual(result, reference, places=10)
+        self.assertEqual(paths, {False, True})
+
     def test_section_cache_does_not_mix_different_designs(self):
         a,b = model(),model(shift=.2)
         for m in (a,b,a):
