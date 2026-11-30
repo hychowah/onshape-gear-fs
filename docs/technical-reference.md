@@ -1,0 +1,194 @@
+# Gear workbench technical reference
+
+For installation and a first gear, see the [project README](../README.md).
+Run the commands below from the repository root.
+
+- [Edit and export the FeatureScript](#edit-and-export-the-featurescript)
+- [How to place a mesh](#how-to-place-a-mesh)
+- [Straight bevel geometry](#straight-bevel-geometry)
+- [Planetary tooth roots and contact](#planetary-tooth-roots-and-contact)
+- [Worm-wheel generation](#worm-wheel-generation)
+- [Matching an existing worm](#matching-an-existing-worm)
+- [Construction by gear family](#construction-by-gear-family)
+- [Worm set performance](#worm-set-performance)
+- [Check the profiles](#check-the-profiles)
+
+## Feature Studio version
+
+If Onshape rejects the version header when pasting the export, keep the new Feature Studio’s version declaration and standard-library import, then paste the contents of `gear.fs` below its import. Verify compilation in that studio.
+
+## Edit and export the FeatureScript
+
+Edit the files in `featurescript/`. For example, `planetary.fs` builds the planetary set, `spur_profile.fs` generates shared tooth profiles, and `gear_feature.fs` defines the main Gear dialog and dispatcher. The worm set spans `worm.fs`, `wheel_envelope.fs`, `wheel_cutter.fs`, and `worm_set.fs`. Search these source files for a function name from an Onshape error stack.
+
+From the repository root, rebuild the tracked export and verify it with Python 3:
+
+```sh
+python3 tools/build_featurescript.py
+python3 tools/build_featurescript.py --check
+```
+
+Paste the resulting `gear.fs` into one Feature Studio. Commit it alongside its source changes. When adding a fragment, list its filename once in `featurescript/order.txt`, which determines assembly order. The check exits unsuccessfully if a fragment is missing, duplicated or unlisted, or the export is stale.
+
+## How to place a mesh
+
+Each gear gets a mate connector on its axis. Z is the gear axis. X runs through the middle of a tooth (through a tooth space on an internal gear).
+
+Set **Mating teeth** on an external or internal involute gear. The feature writes `#<prefix>CenterDistance` and adds a second mate connector at the mate's center. Select that connector as the next gear’s **Location** to set the center distance. The connector preserves the first gear’s axis directions. For two identical 20-tooth external spur gears, rotate the second gear by half a tooth pitch (9°) about its own axis so a tooth faces a gap.
+
+Change **Variable prefix** when a Part Studio has more than one gear, so the variables do not overwrite each other. The variables are `<prefix>PitchDiameter`, `<prefix>TipDiameter`, `<prefix>RootDiameter`, and `<prefix>CenterDistance`.
+
+## What differs from the FreeCAD workbench
+
+- Straight bevels use a developed back-cone involute approximation. FCGear uses a spherical involute. **Bevel set** builds the pair on one apex. The location origin is the apex, Z is the pinion axis, and the gear axis swings toward X by the shaft angle. At 90 degrees the pinion pitch angle is atan(pinion teeth / gear teeth). The two pitch angles add up to the shaft angle. A pinion tooth meets a gear space. Variables: `<prefix>PinionPitchDiameter`, `<prefix>GearPitchDiameter`, `<prefix>PinionPitchAngle`, `<prefix>GearPitchAngle`, `<prefix>ConeDistance`, `<prefix>ShaftAngle`.
+- Root fillets and tip fillets are not cut. The FreeCAD workbench fillets the 2D wire; a failed fillet breaks the Onshape sketch.
+- There is no separate gear-connector solid. Use the mate connectors.
+- Timing profiles are GT2, GT3, GT5, GT8, HTD3, HTD5, and HTD8. The trapezoidal timing tool is not included; that FreeCAD command fits the fillet numerically.
+- An internal involute's addendum coefficient defaults to 0. The FreeCAD internal gear defaults to about -0.4. Set **Addendum coefficient** to `-0.4` to match it.
+- Straight external/internal involutes, spur rack-and-pinion pinions, and planetary sun/planets/ring now use smooth equation-derived sketches followed by one native extrusion. Each working flank is a single `skFitSpline` entity with explicit interpolation parameters and endpoint derivatives, using the merged C2 curve definitions shared with helicals. Adaptive subdivisions control numerical accuracy only; they no longer become separate sketch edges and extruded faces. Tip and root lands remain exact sketch arcs. The reference curve tolerance is `min(0.0005 mm, module * 0.0005)`, independent of **Points per flank**. Seven interior checks per interval use half that tolerance as the acceptance threshold; dense numerical tests check points between those samples. This is a spline approximation of the involute, not an exact polynomial representation. `python/test_spur_entities.py` checks the one-entity-per-flank construction, interpolation inputs and shared spur/helical wiring; Onshape's sketch fit and resulting face topology still require live regeneration.
+- At zero cutter tip radius, **Undercut** uses a sharp rack-cutter corner trajectory and solves its intersection/tangency with the working flank. It replaces the old nearest-sample root join. Without **Undercut**, the below-base-circle transition remains radial. Circular lands and calculated root joins change the old faceted outline slightly; tooth counts, pitch dimensions, shifts and backlash conventions are retained. Overlapping lands and roots that remove the working flank are rejected. For a straight external gear or the straight pinion in a rack-and-pinion set, enable **Undercut** and set **Spur cutter tip radius coefficient** to model a rounded rack tip. Its radius is the coefficient times module. Zero selects the original sharp cutter. A positive value generates the envelope of the rolling tip arc, trimming the working involute only when needed. Use the coefficient for the intended cutter. Values that consume the cutter tip land or leave insufficient depth are rejected. This follows the cutter-based definition in [GearTeq’s spur gear help](https://camnetics.com/gearteq/FlashHelp2/GearTeqHelp-2012index/Spur_Gears.htm).
+- Helical external/internal involutes and rack-and-pinion pinions use equation-derived transverse profiles with one C2 B-spline per curved flank or land, exact endpoint tangents, and simple interior knots. Their profile tolerance is `min(0.0005 mm, module * 0.0005)`, independent of **Points per flank**. Cycloid helicals use chord-length C2 interpolation of their sampled profiles; their accuracy still depends on **Points per flank**. Side sheets follow the screw equations, are patterned around the axis, and are enclosed with two caps. The screw-motion approximation budget is 0.0005 mm. Double helices reverse at the midplane and have matching phases at both ends. Internal helicals subtract the generated tooth-space solid from a cylindrical rim.
+- Hermite surface grids for worms, wheels and screw rotation are compacted before the kernel call: redundant join controls are removed and triple interior knots become double knots. This preserves the surfaces exactly while expressing C1 continuity directly, avoiding the unnecessary C0 seams in the previous representation. `python/test_native_splines.py` checks the old and compacted surfaces with independent de Boor evaluation. The helical regression case (module 1, 20 teeth, face 5 mm, pressure/helix angles 20°) is covered by `python/test_helical_smooth.py`; its total twist is 10.426979°.
+- Standalone worms and the legacy worm-set option use the OpenSCAD Archimedean flanks. For module `m`, starts `s`, and pitch diameter `d`, the lead angle is `asin(m*s/d)` and the lead is `pi*d*tan(angle)`. The diameter must exceed `m*s`. The solid is built from four equation-driven B-spline side surfaces per start and two end caps. For a transverse point with radius `r(u)` and angle `theta(u)`, the side surface is `x = r(u)*cos(theta(u) + hand*2*pi*z/lead)`, `y = r(u)*sin(theta(u) + hand*2*pi*z/lead)`, with `0 <= z <= length`. Cubic Hermite control grids approximate this screw motion with a combined error budget below 0.001 mm; Z is exactly linear. This replaces the expensive polygon-section lofts and repeated solid unions. Surface count is independent of worm length; spline control count grows with the number of turns. Extremely long, fine-pitch worms are rejected before creating an oversized surface grid.
+- To compare a worm with OpenSCAD `schnecke`, turn off **Standard worm tooth proportions** for a worm set and set the clearance coefficient to `1/6`, addendum coefficient to `0`, and pitch diameter to `m*s/sin(steigungswinkel)`. The studio retains its clearance default of `0.25`. The worm tip radius is `d/2 + (1 + head - clearance)*m`; changing clearance therefore changes both root and tip radii, as in OpenSCAD. Profiles are rotated so a tooth is centered on +X.
+- Worm sets now use generated wheel surfaces instead of an approximate helical involute and cosmetic throat cut. See the geometry and compatibility notes below.
+
+## Straight bevel geometry
+
+Both **Straight bevel** and **Bevel set** measure face width along the pitch cone. At its large end, pitch radius is `r = module × teeth / 2`. For pitch angle `δ`, the outside radius is `r + module × cos(δ)` and the root radius is `r − (1 + clearance) × module × cos(δ)`. The corresponding axial offsets from the pitch point are `−module × sin(δ)` at the tip and `(1 + clearance) × module × sin(δ)` at the root. The small end scales about the shared apex by `1 − faceWidth / coneDistance`. The flat web starts inside the tooth roots. [KHK straight-bevel dimensions](https://www.khkgears.us/media/1220/cones-are-not-just-for-ice-cream.pdf)
+
+The tooth flanks follow an involute on the developed back cone, with virtual tooth count `teeth / cos(δ)`. Each working flank is one smooth sketch spline. The cutter uses the same profile on two planes, scaled along rays from the apex. Revolved blank surfaces trim the teeth at their actual heel and toe. **Points per flank** sets the initial sample count. Fitting refines the spline against a sketch-space tolerance of `min(0.0005 mm, module × 0.0005)`. This is a straight-bevel design approximation. It does not establish manufactured contact, strength or a cutter-generated root fillet.
+
+For a live check, use a 20/20 pair with module 1 mm, pressure angle 20°, shaft angle 90°, clearance 0.25 and face width 5 mm. Each large-end outside diameter should be 21.4142 mm. Inspect for smooth flanks and a continuous top land. Check a 20/40 pair, an oblique shaft angle, a bore, opposite direction and a placed standalone bevel. An independent Open CASCADE reconstruction produced one valid solid per member for the 20/20 and 20/40 right-angle examples with 3 mm bores. A 12 mm bore through the 20-tooth, 45° standalone example also left one valid solid. Live Onshape compilation and regeneration of the revised bevels are pending.
+
+## Planetary tooth roots and contact
+
+Both planetary dialogs offer **Generate sun and planet roots**, initially off. When enabled, enter the cutter tip radius divided by module for the sun and for the planets. Zero represents a sharp rack cutter. The internal ring uses its modeled tooth-space profile. Modeling a manufactured ring root would also require the internal shaping cutter geometry.
+
+Each mesh gets a usable transverse contact ratio, available as `#<prefix>SunPlanetContactRatio` and `#<prefix>PlanetRingContactRatio`. Both use the actual carrier radius, the final tooth tips and the working involute limits of the modeled flanks. The feature warns when a tip travels past the mating working involute, a pair has less than one base pitch of contact, or its base circles lack a line of action at that spacing. A root-region warning identifies where to inspect clearance during rotation. Confirming interference requires checking the full tooth shapes through the mesh cycle.
+
+For a live check, use a 1 mm module, 20° pressure angle, manual zero shifts, 10 sun teeth, 10 planet teeth, automatic 30-tooth ring and two planets. With both cutter coefficients at 0.38, the numerical model gives about 0.816 for sun–planet and 1.093 for planet–ring. With a sharp sun cutter and a 0.38 planet cutter, expect approximately 0.736 and 1.093. Swap the two cutters and expect 0.736 and 1.013. Verify both planetary dialogs, solid counts and warnings in Onshape. Live regeneration is pending.
+
+## Worm-wheel generation
+
+To design a new pair, choose the **Number of teeth** on the wheel and the **Worm starts** for the desired reduction. For example, 20 teeth and one start give 20 worm revolutions per wheel revolution. Enter the **normal module** and face width. Under **Size by**, choose **Axis distance** if the shaft spacing is fixed, or **Worm pitch diameter** if the worm size is fixed. Leave **Standard worm tooth proportions** and **Curved wheel outside** on for a full-depth pair with automatic rim sizing. Use **Specify wheel rim diameter** when the design has a specific outside-diameter constraint.
+
+The wheel is generated from the mating worm flanks, with an extended hob tip for root clearance in standard mode, using angular ratio `q = -hand*starts/teeth`. Working flanks satisfy the equation of meshing, `normal dot (worm velocity - wheel velocity) = 0`; thread-tip edge sweeps join them to the root surface. The blank truncates the top lands: by default its outside is concave across the face, with an optional cylindrical legacy blank. This follows the generating-surface envelope condition described in [NASA's gear geometry reference](https://ntrs.nasa.gov/api/citations/19970001473/downloads/19970001473.pdf).
+
+The wheel uses the axial pitch implied by the worm lead. For lead angle `gamma`, its reference pitch diameter is `module*teeth/cos(gamma)`, so `lead*teeth/starts = pi*wheelPitchDiameter`. This corrects the previous inconsistency between the lead and tooth count. Sizing by axis distance solves for the larger-diameter branch of this relationship, including the wheel profile-shift offset below. Existing worm sets will therefore change wheel diameter or worm diameter, and may need their mates updated. Variables include `WormPitchDiameter`, `WheelPitchDiameter`, `CenterDistance`, `LeadAngle`, signed `WheelPerWormTurn`, dimensionless `WheelProfileShift`, and length `WheelProfileShiftDistance`, with the configured prefix.
+
+**Wheel profile shift coefficient** is available for **Worm set**, with default `0`. It follows the normal-module convention in [KHK Table 4.24](https://khkgears.net/new/gear_knowledge/gear_technical_reference/calculation_gear_dimensions.html): for coefficient `x` and the entered module `m`, the generating offset is `x*m`, and `centerDistance = (wormPitchDiameter + wheelPitchDiameter)/2 + x*m`. The wheel throat radius is `wheelPitchDiameter/2 + (1 + addendumCoefficient + x)*m`. The wheel envelope and thread-tip sweeps are recalculated at the shifted center distance for the selected worm profile.
+
+- **Size by worm pitch diameter:** the worm and both reference pitch diameters stay fixed. Positive shift increases the center distance and throat radius by `x*m`; negative shift decreases them. The automatic rim follows the throat; an explicitly specified rim diameter stays fixed.
+- **Size by axis distance:** the requested shaft spacing stays fixed and the worm diameter is solved again. Positive shift generally requires a smaller worm; negative shift requires a larger one on the supported branch.
+- **Shift 0:** preserves unshifted sizing for the selected tooth and blank options. To reproduce the earlier geometry, also turn off the two new options described below. This setting is separate from the addendum coefficient and does not apply a profile shift to the standalone worm.
+
+The input range is `-1.5` to `1.5`, but individual combinations can still fail root-radius, tooth-land, interference, or fitting checks. Shift does not bypass these checks or change face width. `python/test_worm_shift.py` covers the published reference sizing example, both sizing modes, zero-shift compatibility, positive/negative shifted cutter fits, handedness, contact and sampled swept interference. For the original 0.3/33/1/5/8 case, shifts `-0.25` and `+0.25` pass the local cutter checks. For the three-start/12 mm worm/20 teeth/5 mm face case, `+0.25` and `+0.5` pass the local contact checks, while `-0.25` is rejected for undercut/interference. Shifted geometry still requires live Onshape regeneration.
+
+With both new options off, for a wheel whose contact flanks reach both side faces, one cell has six patches: two contact flanks, two thread-edge sweeps, the root and the top land. Tensor Hermite B-splines are refined until sampled midpoint error is below 0.0005 mm, then patterned and enclosed. Off-midpoint approximation checks are in the tests. The generated tooth flanks have a throat even when the blank outside is cylindrical; **Curved wheel outside** additionally curves the tooth tips. This is an ideal nominal envelope with zero designed backlash; manufacturing clearance and load capacity are not established by these checks.
+
+Wider wheels, and all sets with either new option enabled, use a bounded tooth-space cutter subtracted from the selected blank at the requested full width. At each wheel radius and axial position, the cutter finds the angular extremes of the worm's swept solid, including both flank contacts and thread-tip endpoints. For the cylindrical blank, its four side patches are fitted to a 0.00025 mm sampled error threshold, capped outside the actual blank, patterned once and subtracted together. The fitter tries 4, 8, 16, 32, then 64 subdivisions and stops at the first accepted fit. The 64-subdivision fallback costs more computation and creates larger spline grids; it is used only when the earlier levels fail. Boolean intersection with the blank allows the working teeth to terminate inside the side faces and retains the uncut side material. The cutter roof must clear the worm root cylinder; unsupported addendum/clearance combinations still give an explicit error. No face-width clamp or hidden parameter change is applied.
+
+The following numerical regression results use the legacy OpenSCAD proportions and cylindrical blank (both new options off). The shifted case with **module 0.57 mm, 18 teeth, 1 start, face 5 mm, pressure 20 degrees, clearance 0.25, addendum 0, wheel shift -0.14, axis distance 8 mm** passed sizing but failed the old 32-subdivision fitting limit. Its maximum sampled fitting error was 0.00044675 mm at 32 subdivisions. At 64 it is 0.00021463 mm, with off-grid deviation 0.00021694 mm and sampled swept-worm penetration 0.00040536 mm. `python/test_worm_fitting.py` covers the preserved parameters, previous failure, closure, off-grid error and swept clearance. This fixes the reproduced numerical rejection; the larger surfaces still need live Onshape regeneration.
+
+The regression case **module 0.3 mm, 33 teeth, 1 start, 5 mm face width, 20° pressure angle, 8 mm axis distance**, with default clearance/addendum, now passes the numerical cutting-surface checks. Its worm pitch diameter is 6.087958 mm. `python/test_worm_wide.py` checks preserved dimensions, closed cutter seams, handedness, dense swept-worm angular coverage, and fitted-boundary interference. These checks do not execute Onshape's surface enclosure or Boolean operations.
+
+This case subsequently failed in Onshape at the worm's `opEnclose`, before wheel generation. The worm now sews the matching side edges with a surface union, checks that only the two end rims remain open, fills those rims, and unions the caps with `makeSolid: true`. Downstream operations track the surviving tool body because a union preserves its identity. `python/test_native_splines.py` checks the compacted boundary curves and planar, closed end loops for this case and a three-start worm in both hands. These are numerical preconditions for sewing; the revised Onshape operations still require live regeneration.
+
+The generator rejects overlapping tooth spaces, unsupported cutting-surface domains, unresolved approximation error, and sampled swept interference in the local envelope path. For an undercut/interference error, reduce face width or starts, or increase worm diameter. For example, module 1, 20 wheel teeth, 3 starts, worm pitch diameter 12 mm and face 5 mm passes the numerical checks. The more aggressive 6-start/12 mm/5 mm case is rejected; 6 starts with a 24 mm worm passes. These guards prevent silently keeping a local contact solution that lies inside another phase of the worm's swept volume.
+
+![Numerical preview of the three-start case](images/worm-set-3-start-preview.png)
+
+This preview evaluates the mathematical surfaces; it is not an Onshape screenshot.
+
+## Curved wheel tips and standard tooth depth
+
+New worm sets default to **Standard worm tooth proportions** and **Curved wheel outside**. When updating an existing feature, check these switches explicitly. Turn both off to retain the previous OpenSCAD-profile/cylindrical-blank construction. The standalone **Worm** feature retains its legacy proportions.
+
+With standard proportions, `wormTipRadius = d/2 + (1 + head)*m` and `wormRootRadius = d/2 - (1 + clearance)*m`. At head 0 and clearance 0.25, the radial tooth depth is `2.25*m`. The straight axial flanks use `tan(axialPressureAngle) = tan(normalPressureAngle)/cos(leadAngle)` and half the axial pitch as thread thickness at the reference cylinder. The generating hob extends the worm tip by `clearance*m` along the same working flanks to cut wheel-root clearance; this extension does not enlarge the actual worm. With zero head, wheel throat-to-root depth is also `2.25*m`. These are nominal full-depth ZA-style proportions, not a reconstruction of an unidentified manufactured worm. See [KHK Table 4.24](https://khkgears.net/new/gear_knowledge/gear_technical_reference/calculation_gear_dimensions.html) and [eAssistant's worm geometry descriptions](https://www.eassistant.eu/fileadmin/dokumente/eassistant/etc/HTMLHandbuch/en/eAssistantHandbch13.html).
+
+The wheel's **throat diameter** is measured at the middle of its concave outside; its **rim diameter** is larger. The old cylindrical blank used the throat diameter across its entire width, which explains the roughly 11 mm outside measurement for a module-0.5, 20-tooth example. A curved blank is now revolved from an exact circular meridian, keeping the requested face width. For axial coordinate `w`, center distance `a`, throat radius `rt`, and maximum rim radius `R`, its outside radius is `min(R, a - sqrt(max(0, (a-rt)^2 - w^2)))`. This keeps the curved tooth tips clear of the worm root cylinder; cylindrical shoulders limit the outside at the rims.
+
+The automatic maximum rim diameter is `throatDiameter + module`, one common sizing rule in KHK's table, not a universal requirement. Enable **Specify wheel rim diameter** to enter a measured maximum, such as **12 mm**. The rim must exceed the throat and remain below twice the axis distance. A narrow face may not reach the specified maximum; the exported `WheelOutsideDiameter` reports the blank's reachable diameter. Specifying a rim does not change the module, shaft spacing, tooth count or center throat.
+
+Curved-blank cutters use a smooth closure outside the blank and adaptive nonuniform Hermite intervals. All four patches share axial knots along their seams. Each patch refines its own intervals across the tooth space. Each accepted cell passes three interior checks below 0.000125 mm; independent off-grid checks remain below 0.0005 mm. Refinement is bounded and rejects unresolved surfaces without changing dimensions. Removing redundant join controls with double knots preserves these nonuniform surfaces because the derivative offsets are scaled by each interval's length; independent de Boor comparisons cover this identity.
+
+`python/test_worm_throat.py` checks full-depth proportions, unchanged actual working flanks under hob extension, 12 mm rim and throat dimensions, root-cylinder clearance, cutter closure, fitted seams, nonuniform compaction, both hands, narrow blanks, and the fine-pitch/three-start/shifted cases with the new options. For the module-0.5 custom-rim example, off-grid error is 0.00012350 mm; maximum sampled penetration is 0.00020025 mm against the actual worm and 0.00028386 mm against the extended hob. These are numerical approximation residuals. Live Feature Studio compilation, revolved-blank validity, cutter enclosure, subtraction, placement, bores, mates and timing remain unverified. Regenerate this reported example first, then the variants listed below.
+
+## Matching an existing worm
+
+An illustrative setup is **module 0.5 mm, 20 teeth, 1 start, face 5 mm, pressure angle 20 degrees, clearance 0.25, head 0, shift 0, axis distance 8 mm**, with both new switches on and a **12 mm custom rim**. It calculates:
+
+| Dimension | Calculated value |
+| --- | --- |
+| Worm pitch / outside / root diameters | 5.964679 / 6.964679 / 4.714679 mm |
+| Wheel center throat / maximum rim diameters | 11.035321 / 12.000000 mm |
+| Wheel center root diameter | 8.785321 mm |
+| Wheel center tooth depth | 1.125000 mm |
+
+The actual part's tooth count is still unconfirmed; this example is not a verified replacement specification. Added output variables are `WormOutsideDiameter`, `WormRootDiameter`, `WheelThroatDiameter`, `WheelOutsideDiameter`, and `WheelRootDiameter` (with the chosen prefix). Wheel dimensions describe the designed blank and generating root; measure the regenerated solid to confirm surviving lands.
+
+With standard proportions off, the OpenSCAD-compatible worm uses `rootDiameter = pitchDiameter - 2*(1 + clearance)*module` and `outsideDiameter = rootDiameter + 2*(2 + addendumCoefficient)*module`. Its radial whole tooth depth is therefore `(2 + addendumCoefficient)*module`. Increasing clearance at fixed pitch diameter moves both root and tip inward; it does not independently deepen the thread. These proportions differ from the standard full-depth `2.25*module` example. Wheel profile shift is also separate from worm tooth depth.
+
+For example, a worm with a 7 mm outside diameter and a 4.7 mm root diameter has a radial tooth depth of 1.15 mm. A standard module-0.5 worm has a depth of 1.125 mm and would have a 4.75 mm root at that outside diameter. Confirm axial pitch, tooth count, shaft spacing and throat and rim diameters before using those proportions for a replacement wheel. The shared addendum setting changes both worm depth and wheel blank.
+
+## Construction by gear family
+
+| Family | Construction |
+| --- | --- |
+| Spur external/internal involute, spur rack-and-pinion pinion, planetary | Equation-derived smooth flank curves and circular lands; one profile extrusion |
+| Spur cycloid, timing pulley, lantern, hypocycloid disk | Existing sampled profile extrusion |
+| Helical external/internal involute, cycloid and rack-and-pinion pinion | Patterned screw-surface tooth cell; no section loft |
+| Involute/cycloid racks and rack-and-pinion rack | Oblique extrusion; two joined extrusions for a double-helix rack |
+| Worm | Four equation-driven side surfaces per start, sewn together and capped, then joined into a solid |
+| Worm wheel | Generated contact/edge envelope; standard/curved/wide cases subtract bounded tooth-space cutters from a revolved or cylindrical blank |
+| Straight bevel and bevel set | Revolved blank with cone-normal tooth heights and back-cone ends, cut with patterned homothetic tooth spaces |
+| Crown | Section loft for the changing cutter, patterned once and subtracted from the blank |
+
+A loft or a Boolean cut is appropriate where the geometry requires it. The costly repeated full-profile lofts have been removed from cylindrical helicals and translated racks.
+
+## Worm set performance
+
+For curved wheels, the fitter sizes each flank, floor, and roof across the tooth space independently. At a shared edge, both surfaces use the same axial knots and boundary derivatives. Each cell still has three interior error checks with a 0.000125 mm acceptance threshold. When another interval splits, the fitter reuses a passing result only for a cell with the same four corners on the same surface. Its Hermite controls depend only on those corners' derivatives and interval lengths.
+
+The standard-proportion fitter uses the generating-rack approach illustrated by Younseo Lee’s *Worm Gear v2.0*. The workbench derives section-contact equations for its normal-module convention, phase and wheel coordinates. Each section checks all resolved contact branches and both hob-tip endpoints. If the solver encounters a pole or cannot resolve a branch, it evaluates the swept envelope.
+
+To compare local changes against the committed fitter, run:
+
+```sh
+python3 python/benchmark_worm_fit.py --baseline HEAD --case curved --repeat 3
+```
+
+This benchmark requires the Git history and measures only Python fitting. For actual Onshape stage times, temporarily set `WORM_SET_TIMING = true` in `featurescript/studio.fs`, rebuild `gear.fs`, paste and commit the Feature Studio, and regenerate the worm set. Inspect the FeatureScript notices for `worm solid`, `wheel fit`, `cutter solid`, `cutter pattern`, `wheel subtraction`, and `total`. The narrower-wheel path instead reports `wheel envelope checks`, `wheel fit`, and `wheel solid`. These use Onshape's documented [startTimer and printTimer](https://cad.onshape.com/FsDoc/library.html#startTimer-string) functions. Timing is disabled by default and does not add parameters to the gear dialog. Turn it off after profiling.
+
+## Check the profiles
+
+The spur, worm, wheel and shared construction checks need only the Python standard library:
+
+```bash
+python3 -m unittest discover -s python -p 'test_worm*.py' -v
+python3 -m unittest discover -s python -p test_screw_gear.py -v
+python3 -m unittest discover -s python -p test_bevel.py -v
+python3 -m unittest discover -s python -p test_spur_profile.py -v
+python3 -m unittest discover -s python -p test_spur_entities.py -v
+python3 -m unittest discover -s python -p test_planetary_mesh.py -v
+python3 -m unittest discover -s python -p test_featurescript_export.py -v
+python3 -m unittest discover -s python -p test_helical_smooth.py -v
+python3 -m unittest discover -s python -p test_native_splines.py -v
+```
+
+The existing FreeCAD comparisons additionally need `numpy` and `pygears` from freecad.gears 1.4 on the Python import path:
+
+```bash
+git clone https://github.com/looooo/freecad.gears.git .local/freecad.gears
+git -C .local/freecad.gears checkout --detach 4164073946282ee6e88594b0f7d1774a60b04f76
+PYTHONPATH=.local/freecad.gears python3 python/test_gear_math.py
+```
+
+The numerical preview can be regenerated with `python3 python/render_gear_preview.py` when NumPy and Matplotlib are installed.
+
+After pasting the updated studio into Onshape, regenerate the three-start regression case above, then both handedness settings, an axle hole and a nondefault location. Check worm sets sized by both diameter and axis distance. For the shared gear path, check external/internal and cycloid helicals, both opposite directions, a double helix, and a helical rack-and-pinion. Confirm one solid per gear, smooth flanks, correct holes and rims, planar ends and reversal at the double-helix midplane. The numerical tests do not validate FeatureScript compilation, surface enclosure or regeneration timing in Onshape.
+
+For smooth spurs, check external/internal involutes, a zero-helix rack-and-pinion, and both planetary feature entry points. Include **Undercut** on/off, profile shift, backlash, axle hole, opposite direction and nondefault placement. Changing **Points per flank** must leave the new spur outline unchanged. Verify one solid per gear and an open internal bore. The numerical checks include modules 0.1–30 mm, 4–300 teeth, shifted teeth, internal tooth spaces and dense curve-error checks.
+
+The rounded spur root has local numerical coverage for cutoff and tangency, spline contact with the rolling cutter, and positive and negative shifts. Live Onshape regeneration of the new option is pending. Check module 1 mm, 20° pressure angle, coefficient 0.38, and 10 and 20 teeth, then a straight rack-and-pinion pinion with the same cutter.

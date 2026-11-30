@@ -1,0 +1,26 @@
+# Gear Workbench for Onshape
+
+Generate parametric gears and matched gear sets in an Onshape Part Studio. One FeatureScript file adds two toolbar features.
+
+- **Gear** creates external and internal involute gears with straight or helical teeth, racks and pinions, bevel gears, worm sets, and GT/HTD timing pulleys. It also includes crown, cycloid, lantern, hypocycloid, and planetary options.
+- **Planetary gear** creates a sun, planets, and an internal ring together. It reports the contact ratio for each mesh.
+
+## Install
+
+1. Open [gear.fs](gear.fs) on GitHub and copy the raw file contents.
+2. In your Onshape document, add a **Feature Studio**, replace its contents with the copied code, and click **Commit**.
+3. In a **Part Studio**, open **Add custom features**, select your Feature Studio, and add **Gear** or **Planetary gear** to the toolbar.
+
+## Create a spur gear
+
+Choose **Gear** → **External involute**. For a first example, set **Module** to 1 mm, **Number of teeth** to 20, **Face width** to 5 mm, and **Helix angle** to 0°. Accept the feature to create the gear.
+
+To add a second identical gear, set **Mating teeth** on the first gear to 20. Select the resulting offset mate connector as the second gear’s **Location**. Rotate the second gear 9° about its own axis to align its teeth with the gaps on the first gear.
+
+For wheel sizing, planetary setup, source builds, and validation results, see the [technical reference](docs/technical-reference.md).
+
+## License and credits
+
+The workbench derives from [FreeCAD Gear](https://github.com/looooo/freecad.gears) and uses the [GPL-3.0-or-later license](LICENSE).
+
+The standalone worm and optional legacy worm-set profile follow Dr Jörg Janssen’s `Getriebe.scad` v2.3. The upstream OpenSCAD library credits janssen86 and specifies CC BY-NC-SA. [Gears Library for OpenSCAD](https://www.thingiverse.com/thing:1604369)
