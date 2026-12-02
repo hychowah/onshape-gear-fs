@@ -60,6 +60,20 @@ export const gear = defineFeature(function(context is Context, id is Id, definit
             definition.fromTool is boolean;
         }
 
+        if (definition.gearType == GearType.EXTERNAL)
+        {
+            annotation { "Name" : "Tooth runout", "Default" : false,
+                "Description" : "For straight teeth (0 degree helix), fade the tooth spaces into a round shaft beyond the full-depth face width." }
+            definition.toothRunout is boolean;
+            if (definition.toothRunout)
+            {
+                annotation { "Name" : "Runout length", "Description" : "Axial distance from the end of the full-depth teeth to the end of the grooves." }
+                isLength(definition.runoutLength, WIDTH_BOUNDS);
+                annotation { "Name" : "Plain shaft length", "Description" : "Additional cylindrical length beyond the grooves, at the tooth tip diameter." }
+                isLength(definition.plainShaftLength, { (millimeter) : [0, 0, 500] } as LengthBoundSpec);
+            }
+        }
+
         if (definition.gearType == GearType.EXTERNAL || definition.gearType == GearType.INTERNAL)
         {
             annotation { "Name" : "Profile shift" }

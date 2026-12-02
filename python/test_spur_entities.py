@@ -48,9 +48,11 @@ class SpurEntityTests(unittest.TestCase):
         spur=source.split('function commitSpurProfile(',1)[1].split('function involuteStations(',1)[0]
         self.assertIn('const cell = involuteSmoothCurves(p);',spur)
         self.assertNotIn('skBezier(',spur)
-        self.assertEqual(spur.count('skFitSpline('),1)
+        self.assertIn('sketchSpurCurve(sk, name, curve, rotation)',spur)
+        writer=source.split('function sketchSpurCurve(',1)[1].split('function commitSpurProfile(',1)[0]
+        self.assertEqual(writer.count('skFitSpline('),1)
         for field in ('parameters','startDerivative','endDerivative'):
-            self.assertIn('"'+field+'"',spur)
+            self.assertIn('"'+field+'"',writer)
         self.assertIn('st.spur is map ? involuteSmoothCurves(st.spur)',source)
 
 

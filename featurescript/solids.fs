@@ -2,6 +2,8 @@ function makeSolid(context is Context, id is Id, stations is array, circles is a
 {
     if (stations[0].screw is map)
         screwGearSolid(context, id, stations[0], circles);
+    else if (stations[0].runout is map)
+        spurRunoutSolid(context, id, stations[0], circles);
     else if (size(stations) == 1)
     {
         const st = stations[0];

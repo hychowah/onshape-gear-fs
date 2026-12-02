@@ -173,7 +173,13 @@ function buildInvoluteGear(context is Context, id is Id, definition is map, plac
         circles = append(circles, { "center" : v2(0, 0), "radius" : holeR });
     }
     const twist = twistOf(mm(definition.height), helix, pitchR);
-    const stations = involuteStations(built, mm(definition.height), twist, definition.doubleHelix, zSign, teeth);
+    var stations = involuteStations(built, mm(definition.height), twist, definition.doubleHelix, zSign, teeth);
+    if (!internal && definition.toothRunout == true)
+    {
+        if (helix != 0)
+            throw regenError("Tooth runout requires straight teeth. Set the helix angle to zero.", ["helixAngle", "toothRunout"]);
+        stations[0].runout = { "length" : definition.runoutLength, "shaft" : definition.plainShaftLength };
+    }
     const body = makeSolid(context, id + "gear", stations, circles, place, internal ? "Internal gear" : "Involute gear");
     setVariable(context, prefix ~ "PitchDiameter", built.size.d * millimeter);
     setVariable(context, prefix ~ "TipDiameter", (internal ? built.size.df : built.size.da) * millimeter);

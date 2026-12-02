@@ -207,7 +207,7 @@ function smoothSpurCell(p is map) returns array
     if (!(tipAngle > -step / 2 && tipAngle < -1e-10 && rootAngle > -step / 2 && rootAngle < tipAngle))
         throw regenError("Tooth tips or adjacent root transitions overlap. Adjust shift, addendum or backlash.");
     var cell = left;
-    cell = append(cell, { "kind" : "arc", "radius" : ra, "start" : tipAngle, "span" : -2 * tipAngle });
+    cell = append(cell, { "kind" : "arc", "role" : "tipLand", "radius" : ra, "start" : tipAngle, "span" : -2 * tipAngle });
     for (var i = size(left) - 1; i >= 0; i -= 1)
     {
         var reflected = { "kind" : left[i].kind, "controls" : reflectXMany(reversePts(left[i].controls)) };
@@ -224,6 +224,34 @@ function smoothSpurCell(p is map) returns array
     return cell;
 }
 
+function sketchSpurCurve(sk is Sketch, name is string, curve is map, rotation is number)
+{
+    if (curve.kind == "arc")
+    {
+        const arc = curve.arc;
+        var points = [];
+        for (var t in [0, 0.5, 1])
+            points = append(points, rot2(v2(arc.radius, 0), rotation + arc.start + arc.span * t) * millimeter);
+        skArc(sk, name, { "start" : points[0], "mid" : points[1], "end" : points[2] });
+    }
+    else if (curve.kind == "line")
+    {
+        skLineSegment(sk, name, {
+            "start" : rot2(curve.controls[0], rotation) * millimeter,
+            "end" : rot2(curve.controls[1], rotation) * millimeter });
+    }
+    else
+    {
+        var points = [];
+        for (var pt in curve.samples)
+            points = append(points, rot2(pt, rotation) * millimeter);
+        skFitSpline(sk, name, {
+            "points" : points, "parameters" : curve.parameters,
+            "startDerivative" : rot2(curve.startDerivative, rotation) * millimeter,
+            "endDerivative" : rot2(curve.endDerivative, rotation) * millimeter });
+    }
+}
+
 function commitSpurProfile(context is Context, id is Id, p is map, circles is array, z is ValueWithUnits, angle is number)
 {
     // Share the merged flank definitions with helicals. One sketch entity
@@ -238,30 +266,7 @@ function commitSpurProfile(context is Context, id is Id, p is map, circles is ar
         {
             const curve = cell[c];
             const name = "t" ~ k ~ "c" ~ c;
-            if (curve.kind == "arc")
-            {
-                const arc = curve.arc;
-                var points = [];
-                for (var t in [0, 0.5, 1])
-                    points = append(points, rot2(v2(arc.radius, 0), rotation + arc.start + arc.span * t) * millimeter);
-                skArc(sk, name, { "start" : points[0], "mid" : points[1], "end" : points[2] });
-            }
-            else if (curve.kind == "line")
-            {
-                skLineSegment(sk, name, {
-                    "start" : rot2(curve.controls[0], rotation) * millimeter,
-                    "end" : rot2(curve.controls[1], rotation) * millimeter });
-            }
-            else
-            {
-                var points = [];
-                for (var pt in curve.samples)
-                    points = append(points, rot2(pt, rotation) * millimeter);
-                skFitSpline(sk, name, {
-                    "points" : points, "parameters" : curve.parameters,
-                    "startDerivative" : rot2(curve.startDerivative, rotation) * millimeter,
-                    "endDerivative" : rot2(curve.endDerivative, rotation) * millimeter });
-            }
+            sketchSpurCurve(sk, name, curve, rotation);
         }
     }
     var internal = false;
