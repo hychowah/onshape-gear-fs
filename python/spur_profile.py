@@ -62,12 +62,12 @@ def fit(curve, tolerance):
 
 def point(piece, t):
     if piece['kind'] == 'arc':
-        return piece['radius'] * cmath.exp(1j * (piece['start'] + t * piece['span']))
+        return piece.get('center', 0j) + piece['radius'] * cmath.exp(1j * (piece['start'] + t * piece['span']))
     return bezier(piece['controls'], t)
 
 
 def spur_cell(module, teeth, pressure_angle, shift=0, clearance=0.25, head=0,
-              backlash=0, undercut=False, helix=0, from_tool=False, cutter_tip_coefficient=0):
+              backlash=0, undercut=False, helix=0, from_tool=False, cutter_tip_coefficient=0, ring_root_fillet=0):
     sz = involute_size(module, teeth, pressure_angle, shift, clearance, head, helix, from_tool)
     pressure_angle=sz.alpha_t
     rp, rb, rf, ra = (sz.pitch_d / 2, sz.base_d / 2, sz.root_d / 2, sz.tip_d / 2)
@@ -152,14 +152,35 @@ def spur_cell(module, teeth, pressure_angle, shift=0, clearance=0.25, head=0,
     elif rf < rb:
         base = equation(involute, 0)[0]
         left.append(dict(kind='line', controls=[base * rf / rb, base]))
+    fillet = None
+    if ring_root_fillet > 0:
+        radius = ring_root_fillet
+        if ra - radius < rb:
+            raise ValueError('Ring root fillet leaves no tangent working flank')
+        offset = math.sqrt((ra-radius-rb) * (ra-radius+rb))
+        roll = (radius+offset)/rb
+        if not involute['start'] < roll**2 < involute['end']:
+            raise ValueError('Ring root fillet consumes working flank')
+        involute['end'] = roll**2
+        tangent = angle + roll
+        center = complex(rb, -offset) * cmath.exp(1j * tangent)
+        land_angle = cmath.phase(center)
+        if land_angle >= -1e-10:
+            raise ValueError('Opposing ring root fillets consume the root land')
+        start = tangent - math.pi/2
+        fillet = dict(kind='arc', radius=radius, center=center, start=start, span=land_angle-start)
     left.extend(fit(involute, tolerance))
-    tip_angle = cmath.phase(point(left[-1], 1))
+    tip_angle = cmath.phase(fillet['center']) if fillet else cmath.phase(point(left[-1], 1))
     root_angle = cmath.phase(point(left[0], 0))
     step = 2 * math.pi / teeth
     if not (-step / 2 < tip_angle < -1e-10) or not (-step / 2 < root_angle < tip_angle):
         raise ValueError('Tooth tips or adjacent root transitions overlap')
     cell = list(left)
+    if fillet:
+        cell.append(fillet)
     cell.append(dict(kind='arc', radius=ra, start=tip_angle, span=-2 * tip_angle))
+    if fillet:
+        cell.append(dict(fillet, center=fillet['center'].conjugate(), start=-tip_angle))
     for piece in reversed(left):
         reflected=dict(kind=piece['kind'], controls=[p.conjugate() for p in reversed(piece['controls'])])
         if 'equation' in piece:

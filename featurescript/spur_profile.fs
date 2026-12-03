@@ -198,16 +198,27 @@ function smoothSpurCell(p is map) returns array
         const base = spurEquation(involute, 0).point;
         left = append(left, { "kind" : "line", "controls" : [base * rf / rb, base] });
     }
+    var fillet;
+    if (p.ringRootFillet is number && p.ringRootFillet > 0)
+    {
+        fillet = planetaryRingFillet(involute, ra, p.ringRootFillet);
+        involute.end = fillet.rollSquared;
+    }
     left = concatenateArrays(left, fitSpurEquation(involute, tolerance));
     const tip = left[size(left) - 1].controls[3];
     const first = left[0].controls[0];
-    const tipAngle = fsAtan2(tip[1], tip[0]);
+    const tipAngle = fillet is map ? fillet.landAngle : fsAtan2(tip[1], tip[0]);
     const rootAngle = fsAtan2(first[1], first[0]);
     const step = 2 * PI / p.teeth;
     if (!(tipAngle > -step / 2 && tipAngle < -1e-10 && rootAngle > -step / 2 && rootAngle < tipAngle))
         throw regenError("Tooth tips or adjacent root transitions overlap. Adjust shift, addendum or backlash.");
     var cell = left;
+    if (fillet is map)
+        cell = append(cell, fillet);
     cell = append(cell, { "kind" : "arc", "role" : "tipLand", "radius" : ra, "start" : tipAngle, "span" : -2 * tipAngle });
+    if (fillet is map)
+        cell = append(cell, { "kind" : "arc", "radius" : fillet.radius,
+                "center" : v2(fillet.center[0], -fillet.center[1]), "start" : -fillet.landAngle, "span" : fillet.span });
     for (var i = size(left) - 1; i >= 0; i -= 1)
     {
         var reflected = { "kind" : left[i].kind, "controls" : reflectXMany(reversePts(left[i].controls)) };
@@ -231,7 +242,7 @@ function sketchSpurCurve(sk is Sketch, name is string, curve is map, rotation is
         const arc = curve.arc;
         var points = [];
         for (var t in [0, 0.5, 1])
-            points = append(points, rot2(v2(arc.radius, 0), rotation + arc.start + arc.span * t) * millimeter);
+            points = append(points, rot2(helicalCurveEquation(arc, t).point, rotation) * millimeter);
         skArc(sk, name, { "start" : points[0], "mid" : points[1], "end" : points[2] });
     }
     else if (curve.kind == "line")

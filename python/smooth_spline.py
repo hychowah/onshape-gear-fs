@@ -59,7 +59,7 @@ def value(curve,t):
 def analytic(spec,t):
     if spec['kind']=='arc':
         p=spec['radius']*cmath.exp(1j*(spec['start']+spec['span']*t))
-        return p,1j*spec['span']*p
+        return spec.get('center', 0j)+p,1j*spec['span']*p
     span=spec['end']-spec['start']
     p,d=equation(spec['equation'],spec['start']+span*t)
     d*=span

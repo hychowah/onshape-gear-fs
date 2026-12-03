@@ -3,7 +3,7 @@ function helicalCurveEquation(spec is map, t is number) returns map
     if (spec.kind == "arc")
     {
         const point = rot2(v2(spec.radius, 0), spec.start + spec.span * t);
-        return { "point" : point, "derivative" : spec.span * v2(-point[1], point[0]) };
+        return { "point" : spec.center is Vector ? spec.center + point : point, "derivative" : spec.span * v2(-point[1], point[0]) };
     }
     const span = spec.end - spec.start;
     var result = spurEquation(spec.equation, spec.start + span * t);

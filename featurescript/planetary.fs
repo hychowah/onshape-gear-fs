@@ -93,6 +93,8 @@ predicate planetaryRootParameters(definition is map)
         annotation { "Name" : "Planet cutter tip radius / module" }
         isReal(definition.planetCutterTip, { (unitless) : [0, 0, 1] } as RealBoundSpec);
     }
+    annotation { "Name" : "Ring root fillet radius", "Description" : "Finished radius at the bottom of each internal tooth space. Zero keeps sharp corners." }
+    isLength(definition.ringRootFillet, { (millimeter) : [0, 0, 500] } as LengthBoundSpec);
 }
 
 // Read the limits from the same tooth cell that will be extruded. The
@@ -211,7 +213,12 @@ function buildPlanetary(context is Context, id is Id, definition is map, place i
     const planetBuilt = planetaryProfile(involuteProfile(module, zp, alpha, xp, 0.25, planetHead, 0, 0, false, false, n),
         generated, generated ? module * definition.planetCutterTip : 0);
     // Internal tooth: FCGear swaps addendum and clearance. Defaults there are head -0.4 and clearance 0.25.
-    const ringTooth = planetaryProfile(involuteProfile(module, zr, alpha, xr, -0.4, 0.25, 0, 0, false, false, n), false, 0);
+    var ringProfile = involuteProfile(module, zr, alpha, xr, -0.4, 0.25, 0, 0, false, false, n);
+    const ringFillet = definition.ringRootFillet == undefined ? 0 : mm(definition.ringRootFillet);
+    ringProfile.spur.ringRootFillet = ringFillet;
+    const ringTooth = planetaryProfile(ringProfile, false, 0);
+    if (ringFillet > 0)
+        checkPlanetaryRingFillet(ringTooth, planetBuilt, sunDist);
     const basePitch = PI * module * fsCos(alpha);
     const sunMesh = planetaryMesh(planetBuilt.flank, sunBuilt.flank, sunDist, basePitch, false);
     const ringMesh = planetaryMesh(planetBuilt.flank, ringTooth.flank, sunDist, basePitch, true);

@@ -21,5 +21,6 @@ axle_and_stations.fs
 bevel.fs
 crown.fs
 hypocycloid_drive.fs
+planetary_ring.fs
 planetary.fs
 placement.fs
