@@ -78,6 +78,10 @@ class PlanetaryMeshTests(unittest.TestCase):
     def test_both_dialogs_use_shared_roots_and_placed_orbit(self):
         source = (Path(__file__).resolve().parents[1] / "gear.fs").read_text()
         self.assertEqual(source.count("planetaryRootParameters(definition);"), 2)
+        # Both feature entry points must initialize the same root controls.
+        self.assertIn('"Editing Logic Function" : "planetaryEditLogic"', source)
+        self.assertRegex(source, r'if\s*\(definition\.gearType == GearType\.PLANETARY\)\s+'
+                                 r'return planetaryEditLogic\(')
         for gear in ("sun", "planet"):
             profile = source.split(f"const {gear}Built = planetaryProfile(", 1)[1].split(";", 1)[0]
             self.assertIn(f"module * definition.{gear}CutterTip", profile)

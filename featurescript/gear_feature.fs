@@ -362,13 +362,16 @@ export const gear = defineFeature(function(context is Context, id is Id, definit
 export function gearEditLogic(context is Context, id is Id, oldDefinition is map, definition is map,
                              isCreating is boolean, specifiedParameters is map) returns map
 {
+    if (definition.gearType == GearType.PLANETARY)
+        return planetaryEditLogic(context, id, oldDefinition, definition, isCreating, specifiedParameters);
+
     if (!isCreating || (definition.gearType != GearType.EXTERNAL && definition.gearType != GearType.RACK_PINION))
         return definition;
 
-    const straightExternal = definition.gearType == GearType.EXTERNAL && definition.helixAngle == 0 * degree;
+    const straightTeeth = definition.helixAngle == 0 * degree;
     if (specifiedParameters.undercut != true)
-        definition.undercut = straightExternal;
+        definition.undercut = straightTeeth;
     if (specifiedParameters.cutterTipCoefficient != true)
-        definition.cutterTipCoefficient = straightExternal ? 0.38 : 0;
+        definition.cutterTipCoefficient = straightTeeth ? DEFAULT_SPUR_CUTTER_TIP_COEFFICIENT : 0;
     return definition;
 }

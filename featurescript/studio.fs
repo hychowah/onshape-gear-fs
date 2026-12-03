@@ -97,6 +97,8 @@ export enum TimingProfile
     HTD8
 }
 
+const DEFAULT_SPUR_CUTTER_TIP_COEFFICIENT = 0.38;
+
 const MODULE_BOUNDS = { (millimeter) : [0.1, 1, 30] } as LengthBoundSpec;
 const WIDTH_BOUNDS = { (millimeter) : [0.2, 5, 500] } as LengthBoundSpec;
 const TEETH_BOUNDS = { (unitless) : [4, 20, 300] } as IntegerBoundSpec;

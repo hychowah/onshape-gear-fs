@@ -97,6 +97,8 @@ export enum TimingProfile
     HTD8
 }
 
+const DEFAULT_SPUR_CUTTER_TIP_COEFFICIENT = 0.38;
+
 const MODULE_BOUNDS = { (millimeter) : [0.1, 1, 30] } as LengthBoundSpec;
 const WIDTH_BOUNDS = { (millimeter) : [0.2, 5, 500] } as LengthBoundSpec;
 const TEETH_BOUNDS = { (unitless) : [4, 20, 300] } as IntegerBoundSpec;
@@ -3467,14 +3469,17 @@ export const gear = defineFeature(function(context is Context, id is Id, definit
 export function gearEditLogic(context is Context, id is Id, oldDefinition is map, definition is map,
                              isCreating is boolean, specifiedParameters is map) returns map
 {
+    if (definition.gearType == GearType.PLANETARY)
+        return planetaryEditLogic(context, id, oldDefinition, definition, isCreating, specifiedParameters);
+
     if (!isCreating || (definition.gearType != GearType.EXTERNAL && definition.gearType != GearType.RACK_PINION))
         return definition;
 
-    const straightExternal = definition.gearType == GearType.EXTERNAL && definition.helixAngle == 0 * degree;
+    const straightTeeth = definition.helixAngle == 0 * degree;
     if (specifiedParameters.undercut != true)
-        definition.undercut = straightExternal;
+        definition.undercut = straightTeeth;
     if (specifiedParameters.cutterTipCoefficient != true)
-        definition.cutterTipCoefficient = straightExternal ? 0.38 : 0;
+        definition.cutterTipCoefficient = straightTeeth ? DEFAULT_SPUR_CUTTER_TIP_COEFFICIENT : 0;
     return definition;
 }
 
@@ -4169,7 +4174,23 @@ function buildPlanetary(context is Context, id is Id, definition is map, place i
     setVariable(context, definition.varPrefix ~ "RatioCarrierFixed", -zr / zs);
 }
 
-annotation { "Feature Type Name" : "Planetary gear", "Feature Name Template" : "Planetary #sunTeeth : #planetTeeth" }
+export function planetaryEditLogic(context is Context, id is Id, oldDefinition is map, definition is map,
+                                  isCreating is boolean, specifiedParameters is map) returns map
+{
+    if (!isCreating)
+        return definition;
+
+    if (specifiedParameters.generatedRoots != true)
+        definition.generatedRoots = true;
+    if (specifiedParameters.sunCutterTip != true)
+        definition.sunCutterTip = DEFAULT_SPUR_CUTTER_TIP_COEFFICIENT;
+    if (specifiedParameters.planetCutterTip != true)
+        definition.planetCutterTip = DEFAULT_SPUR_CUTTER_TIP_COEFFICIENT;
+    return definition;
+}
+
+annotation { "Feature Type Name" : "Planetary gear", "Feature Name Template" : "Planetary #sunTeeth : #planetTeeth",
+    "Editing Logic Function" : "planetaryEditLogic" }
 export const planetaryGear = defineFeature(function(context is Context, id is Id, definition is map)
     precondition
     {

@@ -255,7 +255,23 @@ function buildPlanetary(context is Context, id is Id, definition is map, place i
     setVariable(context, definition.varPrefix ~ "RatioCarrierFixed", -zr / zs);
 }
 
-annotation { "Feature Type Name" : "Planetary gear", "Feature Name Template" : "Planetary #sunTeeth : #planetTeeth" }
+export function planetaryEditLogic(context is Context, id is Id, oldDefinition is map, definition is map,
+                                  isCreating is boolean, specifiedParameters is map) returns map
+{
+    if (!isCreating)
+        return definition;
+
+    if (specifiedParameters.generatedRoots != true)
+        definition.generatedRoots = true;
+    if (specifiedParameters.sunCutterTip != true)
+        definition.sunCutterTip = DEFAULT_SPUR_CUTTER_TIP_COEFFICIENT;
+    if (specifiedParameters.planetCutterTip != true)
+        definition.planetCutterTip = DEFAULT_SPUR_CUTTER_TIP_COEFFICIENT;
+    return definition;
+}
+
+annotation { "Feature Type Name" : "Planetary gear", "Feature Name Template" : "Planetary #sunTeeth : #planetTeeth",
+    "Editing Logic Function" : "planetaryEditLogic" }
 export const planetaryGear = defineFeature(function(context is Context, id is Id, definition is map)
     precondition
     {
