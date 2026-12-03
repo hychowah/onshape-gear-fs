@@ -13,7 +13,7 @@ Generate parametric gears and matched gear sets in an Onshape Part Studio. One F
 
 ## Create a spur gear
 
-Choose **Gear** → **External involute**. For a first example, set **Module** to 1 mm, **Number of teeth** to 20, **Face width** to 5 mm, and **Helix angle** to 0°. Accept the feature to create the gear.
+Choose **Gear** → **External involute**. For a first example, set **Module** to 1 mm, **Number of teeth** to 20, **Face width** to 5 mm, and **Helix angle** to 0°. Under **Tooth root**, the default rack cutter has a tip radius of 0.38 times the module (0.38 mm in this example). Set the coefficient to match your cutter, then accept the feature.
 
 To add a second identical gear, set **Mating teeth** on the first gear to 20. Select the resulting offset mate connector as the second gear’s **Location**. Rotate the second gear 9° about its own axis to align its teeth with the gaps on the first gear.
 

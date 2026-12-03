@@ -3103,7 +3103,7 @@ function mm(value is ValueWithUnits) returns number
     return value / millimeter;
 }
 
-annotation { "Feature Type Name" : "Gear", "Feature Name Template" : "Gear" }
+annotation { "Feature Type Name" : "Gear", "Feature Name Template" : "Gear", "Editing Logic Function" : "gearEditLogic" }
 export const gear = defineFeature(function(context is Context, id is Id, definition is map)
     precondition
     {
@@ -3211,12 +3211,15 @@ export const gear = defineFeature(function(context is Context, id is Id, definit
 
         if (definition.gearType == GearType.EXTERNAL || definition.gearType == GearType.RACK_PINION)
         {
-            annotation { "Name" : "Undercut" }
-            definition.undercut is boolean;
-            if (definition.undercut)
+            annotation { "Group Name" : "Tooth root", "Collapsed By Default" : false }
             {
-                annotation { "Name" : "Spur cutter tip radius coefficient", "Description" : "For straight teeth, cutter tip radius divided by module. Zero uses a sharp rack tip. Enter the coefficient of your cutter to generate its root shape." }
-                isReal(definition.cutterTipCoefficient, { (unitless) : [0, 0, 1] } as RealBoundSpec);
+                annotation { "Name" : "Generate root from rack cutter", "Description" : "Trace the root made by a rolling rack cutter. Clear for the simplified root." }
+                definition.undercut is boolean;
+                if (definition.undercut)
+                {
+                    annotation { "Name" : "Cutter tip radius coefficient", "Description" : "For straight teeth, cutter tip radius divided by module. Zero selects a sharp cutter tip." }
+                    isReal(definition.cutterTipCoefficient, { (unitless) : [0, 0, 1] } as RealBoundSpec);
+                }
             }
         }
 
@@ -3460,6 +3463,20 @@ export const gear = defineFeature(function(context is Context, id is Id, definit
             buildRackPinion(context, id + "rp", definition, place, zSign, prefix);
         }
     });
+
+export function gearEditLogic(context is Context, id is Id, oldDefinition is map, definition is map,
+                             isCreating is boolean, specifiedParameters is map) returns map
+{
+    if (!isCreating || (definition.gearType != GearType.EXTERNAL && definition.gearType != GearType.RACK_PINION))
+        return definition;
+
+    const straightExternal = definition.gearType == GearType.EXTERNAL && definition.helixAngle == 0 * degree;
+    if (specifiedParameters.undercut != true)
+        definition.undercut = straightExternal;
+    if (specifiedParameters.cutterTipCoefficient != true)
+        definition.cutterTipCoefficient = straightExternal ? 0.38 : 0;
+    return definition;
+}
 
 function cutAxle(context is Context, id is Id, body is Query, place is CoordSystem, radiusMm is number, halfLen is number)
 {
