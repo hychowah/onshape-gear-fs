@@ -296,6 +296,9 @@ export const gear = defineFeature(function(context is Context, id is Id, definit
             }
         }
 
+        if (definition.gearType == GearType.INTERNAL || definition.gearType == GearType.PLANETARY)
+            ringChamferParameters(definition);
+
         if (definition.gearType == GearType.EXTERNAL)
         {
             annotation { "Name" : "End chamfers", "Default" : false, "Description" : "45-degree chamfers at the two physical ends. Set a size to zero to leave that rim sharp." }

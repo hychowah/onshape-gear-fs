@@ -1,5 +1,22 @@
 const END_CHAMFER_BOUNDS = { (millimeter) : [0, 0, 500] } as LengthBoundSpec;
 
+predicate ringChamferParameters(definition is map)
+{
+    annotation { "Name" : "Ring end chamfers", "Default" : false, "Description" : "Independent 45-degree chamfers on the outside rim and inward-facing tooth tips. A zero size leaves the edge sharp." }
+    definition.ringEndChamfers is boolean;
+    if (definition.ringEndChamfers)
+    {
+        annotation { "Name" : "Location end outside rim chamfer" }
+        isLength(definition.nearRingOutside, END_CHAMFER_BOUNDS);
+        annotation { "Name" : "Far end outside rim chamfer" }
+        isLength(definition.farRingOutside, END_CHAMFER_BOUNDS);
+        annotation { "Name" : "Location end internal tooth-tip chamfer" }
+        isLength(definition.nearRingTip, END_CHAMFER_BOUNDS);
+        annotation { "Name" : "Far end internal tooth-tip chamfer" }
+        isLength(definition.farRingTip, END_CHAMFER_BOUNDS);
+    }
+}
+
 // In the meridian sketch, X is radius and Y is distance from Location
 // along the extrusion. The diagonal crosses the nominal rim at (r, z+c)
 // and the end plane at (r+c, z), with signs set by the rim and end.
@@ -29,34 +46,54 @@ function cutGearEndChamfers(context is Context, id is Id, body is Query, place i
     const bored = definition.axleHole == true;
     const nearBore = bored ? mm(definition.nearBoreChamfer) : 0;
     const farBore = bored ? mm(definition.farBoreChamfer) : 0;
-    if (nearTip + farTip + nearBore + farBore == 0)
-        return;
     var length = mm(definition.height);
     if (definition.toothRunout == true)
         length += mm(definition.runoutLength + definition.plainShaftLength);
     const boreRadius = bored ? mm(definition.axleDiameter) / 2 : 0;
-    const tipLand = length - nearTip - farTip;
-    const boreLand = length - nearBore - farBore;
-    if (tipLand <= 0)
-        throw regenError("The two outside chamfers must leave some unchamfered axial length.", ["nearTipChamfer", "farTipChamfer"]);
-    if (boreLand <= 0)
-        throw regenError("The two bore chamfers must leave some straight bore.", ["nearBoreChamfer", "farBoreChamfer"]);
-    const nearWall = tipRadius - nearTip - boreRadius - nearBore;
-    const farWall = tipRadius - farTip - boreRadius - farBore;
+    cutGearRims(context, id, body, place, zSign, length,
+        { "radius" : tipRadius, "near" : nearTip, "far" : farTip, "fields" : ["nearTipChamfer", "farTipChamfer"] },
+        { "radius" : boreRadius, "near" : nearBore, "far" : farBore, "fields" : ["nearBoreChamfer", "farBoreChamfer"] });
+}
+
+function cutRingEndChamfers(context is Context, id is Id, body is Query, place is CoordSystem,
+                            zSign is number, outerRadius is number, toothTipRadius is number, definition is map)
+{
+    if (definition.ringEndChamfers != true)
+        return;
+    cutGearRims(context, id, body, place, zSign, mm(definition.height),
+        { "radius" : outerRadius, "near" : mm(definition.nearRingOutside), "far" : mm(definition.farRingOutside),
+          "fields" : ["nearRingOutside", "farRingOutside"] },
+        { "radius" : toothTipRadius, "near" : mm(definition.nearRingTip), "far" : mm(definition.farRingTip),
+          "fields" : ["nearRingTip", "farRingTip"] });
+}
+
+function cutGearRims(context is Context, id is Id, body is Query, place is CoordSystem,
+                     zSign is number, length is number, outer is map, inner is map)
+{
+    if (outer.near + outer.far + inner.near + inner.far == 0)
+        return;
+    const outerLand = length - outer.near - outer.far;
+    const innerLand = length - inner.near - inner.far;
+    if (outerLand <= 0)
+        throw regenError("The two outside chamfers must leave some unchamfered axial length.", outer.fields);
+    if (innerLand <= 0)
+        throw regenError("The two inside chamfers must leave some unchamfered axial length.", inner.fields);
+    const nearWall = outer.radius - outer.near - inner.radius - inner.near;
+    const farWall = outer.radius - outer.far - inner.radius - inner.far;
     if (nearWall <= 0 || farWall <= 0)
         throw regenError("The chamfers consume the end face. Reduce the chamfer size on that end.");
 
-    var margin = min(min(tipLand, boreLand), min(nearWall, farWall)) / 4;
-    if (bored)
-        margin = min(margin, boreRadius / 2);
+    var margin = min(min(outerLand, innerLand), min(nearWall, farWall)) / 4;
+    if (inner.radius > 0)
+        margin = min(margin, inner.radius / 2);
     const axis = line(place.origin, zSign * place.zAxis);
     const skId = id + "section";
     const sk = newSketchOnPlane(context, skId, { "sketchPlane" :
             plane(place.origin, cross(place.xAxis, axis.direction), place.xAxis) });
-    sketchEndChamfer(sk, "nearTip", tipRadius, 0, -1, 1, nearTip, margin);
-    sketchEndChamfer(sk, "farTip", tipRadius, length, -1, -1, farTip, margin);
-    sketchEndChamfer(sk, "nearBore", boreRadius, 0, 1, 1, nearBore, margin);
-    sketchEndChamfer(sk, "farBore", boreRadius, length, 1, -1, farBore, margin);
+    sketchEndChamfer(sk, "nearTip", outer.radius, 0, -1, 1, outer.near, margin);
+    sketchEndChamfer(sk, "farTip", outer.radius, length, -1, -1, outer.far, margin);
+    sketchEndChamfer(sk, "nearBore", inner.radius, 0, 1, 1, inner.near, margin);
+    sketchEndChamfer(sk, "farBore", inner.radius, length, 1, -1, inner.far, margin);
     skSolve(sk);
     opRevolve(context, id + "tools", { "entities" : qSketchRegion(skId, true),
             "axis" : axis, "angleForward" : 360 * degree });

@@ -5,7 +5,7 @@ Run the commands below from the repository root.
 
 - [Edit and export the FeatureScript](#edit-and-export-the-featurescript)
 - [How to place a mesh](#how-to-place-a-mesh)
-- [External gear end chamfers](#external-gear-end-chamfers)
+- [Gear end chamfers](#gear-end-chamfers)
 - [Straight spur tooth runout](#straight-spur-tooth-runout)
 - [Straight bevel geometry](#straight-bevel-geometry)
 - [Planetary tooth roots and contact](#planetary-tooth-roots-and-contact)
@@ -56,15 +56,17 @@ Change **Variable prefix** when a Part Studio has more than one gear, so the var
 - To compare a worm with OpenSCAD `schnecke`, turn off **Standard worm tooth proportions** for a worm set and set the clearance coefficient to `1/6`, addendum coefficient to `0`, and pitch diameter to `m*s/sin(steigungswinkel)`. The studio retains its clearance default of `0.25`. The worm tip radius is `d/2 + (1 + head - clearance)*m`; changing clearance therefore changes both root and tip radii, as in OpenSCAD. Profiles are rotated so a tooth is centered on +X.
 - Worm sets now use generated wheel surfaces instead of an approximate helical involute and cosmetic throat cut. See the geometry and compatibility notes below.
 
-## External gear end chamfers
+## Gear end chamfers
 
 In **Gear → External involute**, enable **End chamfers**. Enter the outside chamfer size separately at the **Location end** and **Far end**. With **Axle hole** enabled, each bore opening also has its own size. The sizes are equal radial and axial setbacks at 45°. Zero leaves that rim sharp. For example, on a module 1 mm, 20-tooth gear with a 4 mm bore, set the location-end outside size to 0.25 mm and its bore size to 0.40 mm. The tooth tips recede by 0.25 mm at that face and the bore opens to 4.80 mm. Leave the far sizes at zero for a square far end.
 
 The outside chamfer trims the tooth tips or the round shaft rim. It is a turned bevel about the axis. With runout, **Far end** means the end of the entire shaft, including any plain length. **Opposite direction** reverses the gear and its chamfers together. The option also applies to external helical and double-helical gears. Opposing outside chamfers must leave some axial land, opposing bore chamfers must leave some straight bore, and each end must retain material between the bore and outside bevels.
 
-An independent Open CASCADE reconstruction yielded one valid solid and the requested setbacks for a bored spur with four unequal chamfers, a gear with a single outside chamfer and no bore, a runout gear with a plain shaft, and a reversed runout gear with zero plain-shaft length.
+In **Gear → Internal involute**, **Gear → Planetary**, and the separate **Planetary gear** dialog, enable **Ring end chamfers**. Each end has an outside-rim size and an internal tooth-tip size. A 0.30 mm inner chamfer increases the tooth-tip diameter at that face by 0.60 mm. A 0.20 mm outside chamfer reduces the outside diameter there by 0.40 mm. Use zero to leave an edge sharp. These cuts apply only to the ring and are independent of the planetary ring root fillet. Saved features default to chamfers off.
 
-For live validation, regenerate a straight gear with different sizes on all four rims, then a gear with only one outside chamfer and no bore. Check a reversed runout gear, both zero and positive plain-shaft lengths, a helical gear, and a gear on an offset mate connector. Measure both radial and axial setbacks and verify one solid. Set **Mating teeth** to 20 and confirm both mate connectors have the gear as owner. Live Onshape verification is pending.
+An independent Open CASCADE reconstruction yielded one valid solid and the requested setbacks for a bored spur with four unequal chamfers, a gear with a single outside chamfer and no bore, a runout gear with a plain shaft, and a reversed runout gear with zero plain-shaft length. The same check confirmed the inner and outer setbacks on a 40-tooth standalone ring, a 66-tooth ring with a 0.20 mm root fillet, and a reversed 30-tooth ring at module 0.3 mm.
+
+For live validation, regenerate a straight gear with different sizes on all four rims, then a gear with only one outside chamfer and no bore. Check a reversed runout gear, both zero and positive plain-shaft lengths, a helical gear, and a gear on an offset mate connector. Measure both radial and axial setbacks and verify one solid. Set **Mating teeth** to 20 and confirm both mate connectors have the gear as owner. For rings, verify all three dialog entries, asymmetric sizes, helical teeth, a planetary root fillet, and the location and far faces after a direction reversal. Live Onshape verification is pending.
 
 ## Straight spur tooth runout
 

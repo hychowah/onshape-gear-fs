@@ -16,7 +16,8 @@ class GearEndChamferTests(unittest.TestCase):
         sketch = source.split("function sketchEndChamfer(", 1)[1].split("skLineSegment", 1)[0]
         assignments = re.findall(r"const (\w+) = ([^;]+);", sketch)
         for radius, z, radial, axial, setback in [(11, 0, -1, 1, .25), (11, 16, -1, -1, .6),
-                                                   (2, 0, 1, 1, .4), (2, 16, 1, -1, .15)]:
+                                                   (2, 0, 1, 1, .4), (2, 16, 1, -1, .15),
+                                                   (32.4, 0, 1, 1, .30), (37, 5, -1, -1, .50)]:
             for margin in (.01, 1):
                 coords = dict(radius=radius, z=z, radialSign=radial, axialSign=axial,
                               setback=setback, margin=margin, v2=complex, min=min, millimeter=1)
@@ -36,7 +37,7 @@ class GearEndChamferTests(unittest.TestCase):
         mate = source.index('"owner" : body', cut)
         self.assertLess(build, cut)
         self.assertLess(cut, mate)
-        self.assertIn('if (!internal && definition.endChamfers == true)', source[build:cut])
+        self.assertIn('else if (definition.endChamfers == true)', source[build:cut])
 
     def test_far_rims_follow_full_shaft_and_hidden_bore_sizes_are_ignored(self):
         source = (FS / "gear_chamfers.fs").read_text()
@@ -46,6 +47,23 @@ class GearEndChamferTests(unittest.TestCase):
             self.assertIn(f'{rim} = bored ? mm(definition.{rim}Chamfer) : 0', source)
         # Each sketch triangle has its own input dimension, radius and inward direction.
         for end, z, axial in [('near', '0', '1'), ('far', 'length', '-1')]:
-            for rim, r, radial in [('Tip', 'tipRadius', '-1'), ('Bore', 'boreRadius', '1')]:
+            for rim, role, radial in [('Tip', 'outer', '-1'), ('Bore', 'inner', '1')]:
                 key = end + rim
-                self.assertIn(f'"{key}", {r}, {z}, {radial}, {axial}, {key}, margin', source)
+                self.assertIn(f'"{key}", {role}.radius, {z}, {radial}, {axial}, {role}.{end}, margin', source)
+
+    def test_ring_paths_use_internal_tip_and_as_built_outside_radii(self):
+        gear = (FS / 'gear_feature.fs').read_text()
+        planetary = (FS / 'planetary.fs').read_text()
+        for entry in (gear, planetary):
+            self.assertEqual(entry.count('ringChamferParameters(definition);'), 1)
+        self.assertRegex(gear, r'if \(definition\.gearType == GearType\.INTERNAL \|\| '
+                               r'definition\.gearType == GearType\.PLANETARY\)\s+ringChamferParameters\(definition\)')
+        standalone = (FS / 'involute.fs').read_text()
+        self.assertIn('body, place, zSign, circles[0].radius, built.size.df / 2, definition)', standalone)
+        self.assertIn('ringBody, ringPlace, zSign, ringOuter, ringTooth.size.df / 2, definition)', planetary)
+        source = (FS / 'gear_chamfers.fs').read_text().split('function cutRingEndChamfers(', 1)[1]
+        adapter = source.split('function cutGearRims(', 1)[0]
+        self.assertIn('if (definition.ringEndChamfers != true)', adapter)
+        for radius, rim in [('outerRadius', 'Outside'), ('toothTipRadius', 'Tip')]:
+            self.assertIn(f'"radius" : {radius}, "near" : mm(definition.nearRing{rim}), '
+                          f'"far" : mm(definition.farRing{rim})', adapter)

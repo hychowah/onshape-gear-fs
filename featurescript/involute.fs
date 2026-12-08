@@ -181,7 +181,9 @@ function buildInvoluteGear(context is Context, id is Id, definition is map, plac
         stations[0].runout = { "length" : definition.runoutLength, "shaft" : definition.plainShaftLength };
     }
     const body = makeSolid(context, id + "gear", stations, circles, place, internal ? "Internal gear" : "Involute gear");
-    if (!internal && definition.endChamfers == true)
+    if (internal)
+        cutRingEndChamfers(context, id + "ringChamfers", body, place, zSign, circles[0].radius, built.size.df / 2, definition);
+    else if (definition.endChamfers == true)
         cutGearEndChamfers(context, id + "endChamfers", body, place, zSign, built.size.da / 2, definition);
     setVariable(context, prefix ~ "PitchDiameter", built.size.d * millimeter);
     setVariable(context, prefix ~ "TipDiameter", (internal ? built.size.df : built.size.da) * millimeter);

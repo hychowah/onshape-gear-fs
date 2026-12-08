@@ -236,6 +236,23 @@ function internalCenter(module is number, alpha is number, zRing is number, zPin
 
 const END_CHAMFER_BOUNDS = { (millimeter) : [0, 0, 500] } as LengthBoundSpec;
 
+predicate ringChamferParameters(definition is map)
+{
+    annotation { "Name" : "Ring end chamfers", "Default" : false, "Description" : "Independent 45-degree chamfers on the outside rim and inward-facing tooth tips. A zero size leaves the edge sharp." }
+    definition.ringEndChamfers is boolean;
+    if (definition.ringEndChamfers)
+    {
+        annotation { "Name" : "Location end outside rim chamfer" }
+        isLength(definition.nearRingOutside, END_CHAMFER_BOUNDS);
+        annotation { "Name" : "Far end outside rim chamfer" }
+        isLength(definition.farRingOutside, END_CHAMFER_BOUNDS);
+        annotation { "Name" : "Location end internal tooth-tip chamfer" }
+        isLength(definition.nearRingTip, END_CHAMFER_BOUNDS);
+        annotation { "Name" : "Far end internal tooth-tip chamfer" }
+        isLength(definition.farRingTip, END_CHAMFER_BOUNDS);
+    }
+}
+
 // In the meridian sketch, X is radius and Y is distance from Location
 // along the extrusion. The diagonal crosses the nominal rim at (r, z+c)
 // and the end plane at (r+c, z), with signs set by the rim and end.
@@ -265,34 +282,54 @@ function cutGearEndChamfers(context is Context, id is Id, body is Query, place i
     const bored = definition.axleHole == true;
     const nearBore = bored ? mm(definition.nearBoreChamfer) : 0;
     const farBore = bored ? mm(definition.farBoreChamfer) : 0;
-    if (nearTip + farTip + nearBore + farBore == 0)
-        return;
     var length = mm(definition.height);
     if (definition.toothRunout == true)
         length += mm(definition.runoutLength + definition.plainShaftLength);
     const boreRadius = bored ? mm(definition.axleDiameter) / 2 : 0;
-    const tipLand = length - nearTip - farTip;
-    const boreLand = length - nearBore - farBore;
-    if (tipLand <= 0)
-        throw regenError("The two outside chamfers must leave some unchamfered axial length.", ["nearTipChamfer", "farTipChamfer"]);
-    if (boreLand <= 0)
-        throw regenError("The two bore chamfers must leave some straight bore.", ["nearBoreChamfer", "farBoreChamfer"]);
-    const nearWall = tipRadius - nearTip - boreRadius - nearBore;
-    const farWall = tipRadius - farTip - boreRadius - farBore;
+    cutGearRims(context, id, body, place, zSign, length,
+        { "radius" : tipRadius, "near" : nearTip, "far" : farTip, "fields" : ["nearTipChamfer", "farTipChamfer"] },
+        { "radius" : boreRadius, "near" : nearBore, "far" : farBore, "fields" : ["nearBoreChamfer", "farBoreChamfer"] });
+}
+
+function cutRingEndChamfers(context is Context, id is Id, body is Query, place is CoordSystem,
+                            zSign is number, outerRadius is number, toothTipRadius is number, definition is map)
+{
+    if (definition.ringEndChamfers != true)
+        return;
+    cutGearRims(context, id, body, place, zSign, mm(definition.height),
+        { "radius" : outerRadius, "near" : mm(definition.nearRingOutside), "far" : mm(definition.farRingOutside),
+          "fields" : ["nearRingOutside", "farRingOutside"] },
+        { "radius" : toothTipRadius, "near" : mm(definition.nearRingTip), "far" : mm(definition.farRingTip),
+          "fields" : ["nearRingTip", "farRingTip"] });
+}
+
+function cutGearRims(context is Context, id is Id, body is Query, place is CoordSystem,
+                     zSign is number, length is number, outer is map, inner is map)
+{
+    if (outer.near + outer.far + inner.near + inner.far == 0)
+        return;
+    const outerLand = length - outer.near - outer.far;
+    const innerLand = length - inner.near - inner.far;
+    if (outerLand <= 0)
+        throw regenError("The two outside chamfers must leave some unchamfered axial length.", outer.fields);
+    if (innerLand <= 0)
+        throw regenError("The two inside chamfers must leave some unchamfered axial length.", inner.fields);
+    const nearWall = outer.radius - outer.near - inner.radius - inner.near;
+    const farWall = outer.radius - outer.far - inner.radius - inner.far;
     if (nearWall <= 0 || farWall <= 0)
         throw regenError("The chamfers consume the end face. Reduce the chamfer size on that end.");
 
-    var margin = min(min(tipLand, boreLand), min(nearWall, farWall)) / 4;
-    if (bored)
-        margin = min(margin, boreRadius / 2);
+    var margin = min(min(outerLand, innerLand), min(nearWall, farWall)) / 4;
+    if (inner.radius > 0)
+        margin = min(margin, inner.radius / 2);
     const axis = line(place.origin, zSign * place.zAxis);
     const skId = id + "section";
     const sk = newSketchOnPlane(context, skId, { "sketchPlane" :
             plane(place.origin, cross(place.xAxis, axis.direction), place.xAxis) });
-    sketchEndChamfer(sk, "nearTip", tipRadius, 0, -1, 1, nearTip, margin);
-    sketchEndChamfer(sk, "farTip", tipRadius, length, -1, -1, farTip, margin);
-    sketchEndChamfer(sk, "nearBore", boreRadius, 0, 1, 1, nearBore, margin);
-    sketchEndChamfer(sk, "farBore", boreRadius, length, 1, -1, farBore, margin);
+    sketchEndChamfer(sk, "nearTip", outer.radius, 0, -1, 1, outer.near, margin);
+    sketchEndChamfer(sk, "farTip", outer.radius, length, -1, -1, outer.far, margin);
+    sketchEndChamfer(sk, "nearBore", inner.radius, 0, 1, 1, inner.near, margin);
+    sketchEndChamfer(sk, "farBore", inner.radius, length, 1, -1, inner.far, margin);
     skSolve(sk);
     opRevolve(context, id + "tools", { "entities" : qSketchRegion(skId, true),
             "axis" : axis, "angleForward" : 360 * degree });
@@ -486,7 +523,9 @@ function buildInvoluteGear(context is Context, id is Id, definition is map, plac
         stations[0].runout = { "length" : definition.runoutLength, "shaft" : definition.plainShaftLength };
     }
     const body = makeSolid(context, id + "gear", stations, circles, place, internal ? "Internal gear" : "Involute gear");
-    if (!internal && definition.endChamfers == true)
+    if (internal)
+        cutRingEndChamfers(context, id + "ringChamfers", body, place, zSign, circles[0].radius, built.size.df / 2, definition);
+    else if (definition.endChamfers == true)
         cutGearEndChamfers(context, id + "endChamfers", body, place, zSign, built.size.da / 2, definition);
     setVariable(context, prefix ~ "PitchDiameter", built.size.d * millimeter);
     setVariable(context, prefix ~ "TipDiameter", (internal ? built.size.df : built.size.da) * millimeter);
@@ -3485,6 +3524,9 @@ export const gear = defineFeature(function(context is Context, id is Id, definit
             }
         }
 
+        if (definition.gearType == GearType.INTERNAL || definition.gearType == GearType.PLANETARY)
+            ringChamferParameters(definition);
+
         if (definition.gearType == GearType.EXTERNAL)
         {
             annotation { "Name" : "End chamfers", "Default" : false, "Description" : "45-degree chamfers at the two physical ends. Set a size to zero to leave that rim sharp." }
@@ -4370,7 +4412,8 @@ function buildPlanetary(context is Context, id is Id, definition is map, place i
 
     const ringAngle = 180 * (zp + 1) / zr;
     const ringPlace = shiftedPlace(place, 0, 0, ringAngle);
-    makeSolid(context, id + "ring", [{ "pts" : ringTooth.pts, "spur" : ringTooth.spur, "z" : 0 * millimeter, "angle" : 0, "depth" : depth }], [{ "center" : v2(0, 0), "radius" : ringOuter }], ringPlace, "Ring");
+    const ringBody = makeSolid(context, id + "ring", [{ "pts" : ringTooth.pts, "spur" : ringTooth.spur, "z" : 0 * millimeter, "angle" : 0, "depth" : depth }], [{ "center" : v2(0, 0), "radius" : ringOuter }], ringPlace, "Ring");
+    cutRingEndChamfers(context, id + "ringChamfers", ringBody, ringPlace, zSign, ringOuter, ringTooth.size.df / 2, definition);
 
     for (var i = 0; i < count; i += 1)
     {
@@ -4433,6 +4476,7 @@ export const planetaryGear = defineFeature(function(context is Context, id is Id
         annotation { "Name" : "Carrier angle" }
         isAngle(definition.carrierAngle, { (degree) : [-360, 0, 360] } as AngleBoundSpec);
         planetaryRootParameters(definition);
+        ringChamferParameters(definition);
         annotation { "Name" : "Match center distance" }
         definition.matchCenters is boolean;
         if (!definition.matchCenters)

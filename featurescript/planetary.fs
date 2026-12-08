@@ -240,7 +240,8 @@ function buildPlanetary(context is Context, id is Id, definition is map, place i
 
     const ringAngle = 180 * (zp + 1) / zr;
     const ringPlace = shiftedPlace(place, 0, 0, ringAngle);
-    makeSolid(context, id + "ring", [{ "pts" : ringTooth.pts, "spur" : ringTooth.spur, "z" : 0 * millimeter, "angle" : 0, "depth" : depth }], [{ "center" : v2(0, 0), "radius" : ringOuter }], ringPlace, "Ring");
+    const ringBody = makeSolid(context, id + "ring", [{ "pts" : ringTooth.pts, "spur" : ringTooth.spur, "z" : 0 * millimeter, "angle" : 0, "depth" : depth }], [{ "center" : v2(0, 0), "radius" : ringOuter }], ringPlace, "Ring");
+    cutRingEndChamfers(context, id + "ringChamfers", ringBody, ringPlace, zSign, ringOuter, ringTooth.size.df / 2, definition);
 
     for (var i = 0; i < count; i += 1)
     {
@@ -303,6 +304,7 @@ export const planetaryGear = defineFeature(function(context is Context, id is Id
         annotation { "Name" : "Carrier angle" }
         isAngle(definition.carrierAngle, { (degree) : [-360, 0, 360] } as AngleBoundSpec);
         planetaryRootParameters(definition);
+        ringChamferParameters(definition);
         annotation { "Name" : "Match center distance" }
         definition.matchCenters is boolean;
         if (!definition.matchCenters)
