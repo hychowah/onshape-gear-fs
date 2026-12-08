@@ -5,6 +5,7 @@ Run the commands below from the repository root.
 
 - [Edit and export the FeatureScript](#edit-and-export-the-featurescript)
 - [How to place a mesh](#how-to-place-a-mesh)
+- [External gear end chamfers](#external-gear-end-chamfers)
 - [Straight spur tooth runout](#straight-spur-tooth-runout)
 - [Straight bevel geometry](#straight-bevel-geometry)
 - [Planetary tooth roots and contact](#planetary-tooth-roots-and-contact)
@@ -55,11 +56,21 @@ Change **Variable prefix** when a Part Studio has more than one gear, so the var
 - To compare a worm with OpenSCAD `schnecke`, turn off **Standard worm tooth proportions** for a worm set and set the clearance coefficient to `1/6`, addendum coefficient to `0`, and pitch diameter to `m*s/sin(steigungswinkel)`. The studio retains its clearance default of `0.25`. The worm tip radius is `d/2 + (1 + head - clearance)*m`; changing clearance therefore changes both root and tip radii, as in OpenSCAD. Profiles are rotated so a tooth is centered on +X.
 - Worm sets now use generated wheel surfaces instead of an approximate helical involute and cosmetic throat cut. See the geometry and compatibility notes below.
 
+## External gear end chamfers
+
+In **Gear → External involute**, enable **End chamfers**. Enter the outside chamfer size separately at the **Location end** and **Far end**. With **Axle hole** enabled, each bore opening also has its own size. The sizes are equal radial and axial setbacks at 45°. Zero leaves that rim sharp. For example, on a module 1 mm, 20-tooth gear with a 4 mm bore, set the location-end outside size to 0.25 mm and its bore size to 0.40 mm. The tooth tips recede by 0.25 mm at that face and the bore opens to 4.80 mm. Leave the far sizes at zero for a square far end.
+
+The outside chamfer trims the tooth tips or the round shaft rim. It is a turned bevel about the axis. With runout, **Far end** means the end of the entire shaft, including any plain length. **Opposite direction** reverses the gear and its chamfers together. The option also applies to external helical and double-helical gears. Opposing outside chamfers must leave some axial land, opposing bore chamfers must leave some straight bore, and each end must retain material between the bore and outside bevels.
+
+An independent Open CASCADE reconstruction yielded one valid solid and the requested setbacks for a bored spur with four unequal chamfers, a gear with a single outside chamfer and no bore, a runout gear with a plain shaft, and a reversed runout gear with zero plain-shaft length.
+
+For live validation, regenerate a straight gear with different sizes on all four rims, then a gear with only one outside chamfer and no bore. Check a reversed runout gear, both zero and positive plain-shaft lengths, a helical gear, and a gear on an offset mate connector. Measure both radial and axial setbacks and verify one solid. Set **Mating teeth** to 20 and confirm both mate connectors have the gear as owner. Live Onshape verification is pending.
+
 ## Straight spur tooth runout
 
 For a shaft with teeth that fade out at one end, choose **Gear → External involute**, set **Helix angle** to 0° and enable **Tooth runout**. **Face width** is the full-depth working length from the location plane. **Runout length** is the additional axial distance over which the grooves become shallower. **Plain shaft length** adds a cylinder at the gear tip diameter after the last groove. Set it to 0 mm to end at the round face. **Opposite direction** reverses all three lengths together. An axle hole passes through the entire part.
 
-For example, module 1 mm, 20 teeth, 20° pressure angle, a 5 mm face, 8 mm runout and 3 mm plain shaft give a 16 mm long part with a 22 mm shaft diameter at standard addendum and zero shift. Only the first 5 mm counts as full-depth meshing width. A bore chamfer or tooth-tip chamfer can be added as a subsequent Part Studio feature.
+For example, module 1 mm, 20 teeth, 20° pressure angle, a 5 mm face, 8 mm runout and 3 mm plain shaft give a 16 mm long part with a 22 mm shaft diameter at standard addendum and zero shift. Only the first 5 mm counts as full-depth meshing width.
 
 The cutter uses the same involute flanks and root land as the straight gear, including the selected undercut, rack tip radius, shift and backlash. It travels axially through the working length, then withdraws radially in proportion to the square of the distance into the runout. This gives a tangent transition at the end of the working teeth. The withdrawal is sized against the entire tooth space so both edges of the root land clear the shaft. This is a geometric form-cutter model. A particular hob or milling setup may leave a different end shape.
 
@@ -193,6 +204,7 @@ python3 -m unittest discover -s python -p test_bevel.py -v
 python3 -m unittest discover -s python -p test_spur_profile.py -v
 python3 -m unittest discover -s python -p test_spur_entities.py -v
 python3 -m unittest discover -s python -p test_spur_runout.py -v
+python3 -m unittest discover -s python -p test_gear_chamfers.py -v
 python3 -m unittest discover -s python -p 'test_planetary*.py' -v
 python3 -m unittest discover -s python -p test_featurescript_export.py -v
 python3 -m unittest discover -s python -p test_helical_smooth.py -v

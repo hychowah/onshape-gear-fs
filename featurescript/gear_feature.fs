@@ -295,6 +295,26 @@ export const gear = defineFeature(function(context is Context, id is Id, definit
                 isLength(definition.axleDiameter, { (millimeter) : [0.2, 6, 400] } as LengthBoundSpec);
             }
         }
+
+        if (definition.gearType == GearType.EXTERNAL)
+        {
+            annotation { "Name" : "End chamfers", "Default" : false, "Description" : "45-degree chamfers at the two physical ends. Set a size to zero to leave that rim sharp." }
+            definition.endChamfers is boolean;
+            if (definition.endChamfers)
+            {
+                annotation { "Name" : "Location end outside chamfer" }
+                isLength(definition.nearTipChamfer, END_CHAMFER_BOUNDS);
+                annotation { "Name" : "Far end outside chamfer", "Description" : "At the shaft end when tooth runout is enabled." }
+                isLength(definition.farTipChamfer, END_CHAMFER_BOUNDS);
+                if (definition.axleHole)
+                {
+                    annotation { "Name" : "Location end bore chamfer" }
+                    isLength(definition.nearBoreChamfer, END_CHAMFER_BOUNDS);
+                    annotation { "Name" : "Far end bore chamfer" }
+                    isLength(definition.farBoreChamfer, END_CHAMFER_BOUNDS);
+                }
+            }
+        }
     }
     {
         const place = placeOf(context, definition.location);

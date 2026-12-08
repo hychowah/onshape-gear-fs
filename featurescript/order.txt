@@ -1,5 +1,6 @@
 studio.fs
 gear_math.fs
+gear_chamfers.fs
 involute.fs
 spur_profile.fs
 spur_runout.fs
