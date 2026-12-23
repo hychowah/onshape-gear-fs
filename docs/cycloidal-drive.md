@@ -2,7 +2,7 @@
 
 [`cycloidal_drive.fs`](../cycloidal_drive.fs) is a complete, independent Feature Studio. It creates one or two cycloid discs, a one-piece eccentric shaft, the ring pins and the output pins, all in mesh. Edit it directly at the repository root. The gear build leaves it untouched.
 
-**Onshape testing** confirmed the default geometry and selected variants. Check engagement separately when increasing clearance. See [validation](#validation).
+Onshape successfully added the corrected FeatureScript 3132 feature to a test Part Studio. Check engagement separately when increasing clearance. See [validation](#validation).
 
 ## Install
 
@@ -21,7 +21,7 @@ The feature does not make the housing, output flanges or bearings. Use the pin p
 | **Ring pin diameter** | 5 mm | The diameter that touches the disc. Enter the roller or bushing OD if fitted. |
 | **Eccentricity** or **Coefficient K1** | 1 mm / 0.65 | K1 = eccentricity × ring pins ÷ pin circle radius. Start at 0.5 to 0.75. |
 | **Number of discs** | 2 | Two discs on opposite eccentrics cancel the main imbalance. A small rocking couple remains. |
-| **Disc thickness**, **Gap between discs** | 13, 0.5 mm | Usually set by the bearing width. |
+| **Disc thickness**, **Gap between discs** | 13, 0.5 mm | Choose thickness for the bearing width. The gap stays visible and has no effect with one disc. |
 | **Disc bore diameter** | 24 mm | Eccentric bearing OD plus any fit allowance. |
 | **Number of output pins** | 8 | The builds reviewed use 5 to 12. |
 | **Output pin circle diameter** | 40 mm | Larger lowers pin load and free play, until the holes near the lobes. |
@@ -107,7 +107,11 @@ Run `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s python -p test_cy
 
 ### Live Onshape checks
 
-On 2026-12-23 the Onshape MCP `test_feature` tool compiled and evaluated the original file from `596c412` with its 3095 header and import. Additional runs used temporary diagnostics to count bodies and measure distances in the test Part Studio. Each case below left zero sheets. Neither disc collided with any other solid in its nominal pose.
+On 2026-12-23 the original dialog failed precondition analysis at line 383. [Onshape conditional visibility](https://cad.onshape.com/FsDoc/uispec.html#conditional-visibility) permits comparisons on booleans and enums. The original dialog compared the integer disc count to 2. With the 3132 header and import, MCP `test_feature` evaluated the function successfully even though `create_geometry` failed to add it. Include a Part Studio insertion test after dialog changes.
+
+With the gap field always visible, `create_geometry` found the corrected 3132 feature specification, added the default feature to a temporary Part Studio and returned rendered views. Diagnostic runs confirmed 32 solids and a 26.5 mm stack with two discs, and 31 solids and a 13 mm stack with one disc even with a 37 mm gap setting. Both cases had zero sheets and zero disc collisions.
+
+Earlier geometry tests used MCP `test_feature` on the original 3095 code from `596c412` with temporary diagnostics to count bodies and measure distances. Each case below left zero sheets. Neither disc collided with any other solid in its nominal pose.
 
 | Test case | Solids | Observation |
 |---|---:|---|

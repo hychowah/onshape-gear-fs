@@ -1,5 +1,5 @@
-FeatureScript 3095;
-import(path : "onshape/std/common.fs", version : "3095.0");
+FeatureScript 3132;
+import(path : "onshape/std/common.fs", version : "3132.0");
 
 // Cycloidal drive: discs, eccentric shaft, ring pins and output pins. GPL-3.0-or-later.
 // Equations, sources and validation limits: docs/cycloidal-drive.md.
@@ -380,11 +380,9 @@ export const cycloidalDrive = defineFeature(function(context is Context, id is I
             isInteger(definition.discCount, CYCLOID_DISC_BOUNDS);
             annotation { "Name" : "Disc thickness" }
             isLength(definition.discThickness, CYCLOID_THICKNESS_BOUNDS);
-            if (definition.discCount == 2)
-            {
-                annotation { "Name" : "Gap between discs" }
-                isLength(definition.discGap, CYCLOID_GAP_BOUNDS);
-            }
+            // Dialog conditions may only branch on booleans and enums. Disc count is an integer.
+            annotation { "Name" : "Gap between discs", "Description" : "Applies only to a two-disc drive. Ignored for one disc." }
+            isLength(definition.discGap, CYCLOID_GAP_BOUNDS);
             annotation { "Name" : "Disc bore diameter", "Description" : "Outside diameter of the eccentric bearing, plus any fit allowance." }
             isLength(definition.boreDiameter, CYCLOID_BORE_BOUNDS);
         }

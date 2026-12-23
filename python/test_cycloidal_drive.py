@@ -137,6 +137,15 @@ class CycloidalDriveTests(unittest.TestCase):
         with self.assertRaises(Reject):
             lobe(31, 2.5, 1.4749, 21)
 
+    def test_dialog_visibility_uses_only_boolean_or_enum_parameters(self):
+        # Onshape can execute the function even when it cannot build its dialog.
+        dialog = SOURCE.split("precondition", 1)[1].split("const m = cycloidModel(definition);", 1)[0]
+        enums = set(re.findall(r"\benum\s+(\w+)", SOURCE))
+        for branch in re.finditer(r"\bif\s*\(([^{};]*)\)", dialog):
+            prior = dict(re.findall(r"definition\.(\w+)\s+is\s+(\w+);", dialog[:branch.start()]))
+            for field in re.findall(r"definition\.(\w+)", branch[1]):
+                self.assertIn(prior.get(field), enums | {"boolean"}, branch[0])
+
     def test_independent_feature_studio(self):
         self.assertTrue(SOURCE.startswith("FeatureScript "))
         self.assertIn("export const cycloidalDrive", SOURCE)
