@@ -16,6 +16,8 @@ Run the commands below from the repository root.
 - [Worm set performance](#worm-set-performance)
 - [Check the profiles](#check-the-profiles)
 
+The standalone [cycloidal drive](cycloidal-drive.md#validation) has separate Onshape test results and clearance limits. It is independent of the `gear.fs` export.
+
 ## Feature Studio version
 
 If Onshape rejects the version header when pasting the export, keep the new Feature Studio’s version declaration and standard-library import, then paste the contents of `gear.fs` below its import. Verify compilation in that studio.
