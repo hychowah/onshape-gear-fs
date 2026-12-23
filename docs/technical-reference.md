@@ -5,6 +5,7 @@ Run the commands below from the repository root.
 
 - [Edit and export the FeatureScript](#edit-and-export-the-featurescript)
 - [How to place a mesh](#how-to-place-a-mesh)
+- [Bearing wave spring](#bearing-wave-spring)
 - [Gear end chamfers](#gear-end-chamfers)
 - [Straight spur tooth runout](#straight-spur-tooth-runout)
 - [Straight bevel geometry](#straight-bevel-geometry)
@@ -45,6 +46,18 @@ Each gear gets a mate connector on its axis. Z is the gear axis. X runs through 
 Set **Mating teeth** on an external or internal involute gear. The feature writes `#<prefix>CenterDistance` and adds a second mate connector at the mate's center. Select that connector as the next gear’s **Location** to set the center distance. The connector preserves the first gear’s axis directions. For two identical 20-tooth external spur gears, rotate the second gear by half a tooth pitch (9°) about its own axis so a tooth faces a gap.
 
 Change **Variable prefix** when a Part Studio has more than one gear, so the variables do not overwrite each other. The variables are `<prefix>PitchDiameter`, `<prefix>TipDiameter`, `<prefix>RootDiameter`, and `<prefix>CenterDistance`.
+
+## Bearing wave spring
+
+[`wave_spring.fs`](../wave_spring.fs) is a complete, independent Feature Studio. Edit it directly at the repository root. The gear build leaves it untouched.
+
+The spring is a closed single-turn washer. The connector origin lies on the lower seating plane, with a trough along local +X. With no connector the feature uses the world frame. The outside diameter must exceed the inside diameter. ID must be at least five times the strip thickness to leave room for the normal offsets near the tightest bends.
+
+Free height `H` and material thickness `t` are independent inputs with `H > t`. The nominal middle surface follows `z = H/2 − A cos(3θ)`, where `A = (H − t)/2`. Symmetric normal offsets of `t/2` put the lowest and highest points at local Z = 0 and Z = H. At the untrimmed inner radius `r = ID/2 − 0.2t`, the feature requires `4r² > 1.01 × 9(H − t)t` to keep the estimated crest bend radius above the offset distance with a 1% margin. It reports tight bends without changing the requested dimensions.
+
+A periodic cubic B-spline uses 96 angular spans and straight radial rulings. The control amplitudes compensate for cubic averaging at the knots. The local test samples the height error against a limit of `0.000004 A` and checks that the edges extend beyond both trim circles. An annulus from local Z = −t to Z = H + t trims both cylindrical diameters. This geometry does not predict spring rate, preload or installed height.
+
+Live Onshape tests invoked the standalone feature programmatically. At 20 mm ID and 26 mm OD, the (free height, thickness) pairs in mm were (0.9, 0.3), (2, 0.3), (2, 0.5) and (0.6, 0.5). A fifth case used 5 mm ID, 9 mm OD, 3 mm height and 1 mm thickness. The first ran at the origin and the rest on a translated, rotated connector. Each produced one solid with the requested cylindrical diameters and local Z range from zero to H. Mid-width thickness checks at 0°, 30°, 60°, 90° and 120° passed within 0.000001 mm. Toolbar interaction and migration of previously created springs remain untested.
 
 ## What differs from the FreeCAD workbench
 
@@ -218,6 +231,7 @@ python3 -m unittest discover -s python -p 'test_planetary*.py' -v
 python3 -m unittest discover -s python -p test_featurescript_export.py -v
 python3 -m unittest discover -s python -p test_helical_smooth.py -v
 python3 -m unittest discover -s python -p test_native_splines.py -v
+python3 -m unittest discover -s python -p test_wave_spring.py -v
 ```
 
 The existing FreeCAD comparisons additionally need `numpy` and `pygears` from freecad.gears 1.4 on the Python import path:
