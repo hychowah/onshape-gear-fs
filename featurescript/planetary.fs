@@ -283,8 +283,7 @@ annotation { "Feature Type Name" : "Planetary gear", "Feature Name Template" : "
 export const planetaryGear = defineFeature(function(context is Context, id is Id, definition is map)
     precondition
     {
-        annotation { "Name" : "Location", "Filter" : BodyType.MATE_CONNECTOR, "MaxNumberOfPicks" : 1 }
-        definition.location is Query;
+        gearPlacementParameters(definition);
         annotation { "Name" : "Module" }
         isLength(definition.module, MODULE_BOUNDS);
         annotation { "Name" : "Pressure angle" }
@@ -320,5 +319,5 @@ export const planetaryGear = defineFeature(function(context is Context, id is Id
         definition.varPrefix is string;
     }
     {
-        buildPlanetary(context, id, definition, placeOf(context, definition.location), 1);
+        buildPlanetary(context, id, definition, placeOf(context, definition), 1);
     });

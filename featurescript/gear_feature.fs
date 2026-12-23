@@ -5,8 +5,7 @@ export const gear = defineFeature(function(context is Context, id is Id, definit
         annotation { "Name" : "Gear type", "UIHint" : UIHint.SHOW_LABEL }
         definition.gearType is GearType;
 
-        annotation { "Name" : "Location", "Filter" : BodyType.MATE_CONNECTOR, "MaxNumberOfPicks" : 1 }
-        definition.location is Query;
+        gearPlacementParameters(definition);
 
         annotation { "Name" : "Opposite direction", "UIHint" : UIHint.OPPOSITE_DIRECTION }
         definition.flip is boolean;
@@ -320,7 +319,7 @@ export const gear = defineFeature(function(context is Context, id is Id, definit
         }
     }
     {
-        const place = placeOf(context, definition.location);
+        const place = placeOf(context, definition);
         const zSign = definition.flip ? -1 : 1;
         const prefix = definition.varPrefix;
 

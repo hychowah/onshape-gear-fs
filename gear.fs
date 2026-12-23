@@ -2813,11 +2813,21 @@ function commitProfile(context is Context, id is Id, loops is array, circles is 
     skSolve(sk);
 }
 
-function placeOf(context is Context, location is Query) returns CoordSystem
+predicate gearPlacementParameters(definition is map)
 {
-    if (isQueryEmpty(context, location))
-        return coordSystem(vector(0, 0, 0) * meter, vector(1, 0, 0), vector(0, 0, 1));
-    return evMateConnector(context, { "mateConnector" : location });
+    annotation { "Name" : "Location", "Filter" : BodyType.MATE_CONNECTOR, "MaxNumberOfPicks" : 1 }
+    definition.location is Query;
+    annotation { "Name" : "Offset distance", "Description" : "Move the entire gear or set along the Location Z axis, or world Z if Location is empty. Use a negative distance to move the other way." }
+    isLength(definition.offsetDistance, ZERO_DEFAULT_LENGTH_BOUNDS);
+}
+
+function placeOf(context is Context, definition is map) returns CoordSystem
+{
+    const base = isQueryEmpty(context, definition.location) ? WORLD_COORD_SYSTEM
+            : evMateConnector(context, { "mateConnector" : definition.location });
+    if (definition.offsetDistance == undefined || definition.offsetDistance == 0 * meter)
+        return base;
+    return coordSystem(base.origin + base.zAxis * definition.offsetDistance, base.xAxis, base.zAxis);
 }
 
 // Simple interior knots give a structurally C2 flank. Unlike a chain with
@@ -3233,8 +3243,7 @@ export const gear = defineFeature(function(context is Context, id is Id, definit
         annotation { "Name" : "Gear type", "UIHint" : UIHint.SHOW_LABEL }
         definition.gearType is GearType;
 
-        annotation { "Name" : "Location", "Filter" : BodyType.MATE_CONNECTOR, "MaxNumberOfPicks" : 1 }
-        definition.location is Query;
+        gearPlacementParameters(definition);
 
         annotation { "Name" : "Opposite direction", "UIHint" : UIHint.OPPOSITE_DIRECTION }
         definition.flip is boolean;
@@ -3548,7 +3557,7 @@ export const gear = defineFeature(function(context is Context, id is Id, definit
         }
     }
     {
-        const place = placeOf(context, definition.location);
+        const place = placeOf(context, definition);
         const zSign = definition.flip ? -1 : 1;
         const prefix = definition.varPrefix;
 
@@ -4455,8 +4464,7 @@ annotation { "Feature Type Name" : "Planetary gear", "Feature Name Template" : "
 export const planetaryGear = defineFeature(function(context is Context, id is Id, definition is map)
     precondition
     {
-        annotation { "Name" : "Location", "Filter" : BodyType.MATE_CONNECTOR, "MaxNumberOfPicks" : 1 }
-        definition.location is Query;
+        gearPlacementParameters(definition);
         annotation { "Name" : "Module" }
         isLength(definition.module, MODULE_BOUNDS);
         annotation { "Name" : "Pressure angle" }
@@ -4492,7 +4500,7 @@ export const planetaryGear = defineFeature(function(context is Context, id is Id
         definition.varPrefix is string;
     }
     {
-        buildPlanetary(context, id, definition, placeOf(context, definition.location), 1);
+        buildPlanetary(context, id, definition, placeOf(context, definition), 1);
     });
 
 function shiftedPlace(base is CoordSystem, radius is number, orbitDeg is number, spinDeg is number) returns CoordSystem

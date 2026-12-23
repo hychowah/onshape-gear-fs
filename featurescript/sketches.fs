@@ -72,9 +72,19 @@ function commitProfile(context is Context, id is Id, loops is array, circles is 
     skSolve(sk);
 }
 
-function placeOf(context is Context, location is Query) returns CoordSystem
+predicate gearPlacementParameters(definition is map)
 {
-    if (isQueryEmpty(context, location))
-        return coordSystem(vector(0, 0, 0) * meter, vector(1, 0, 0), vector(0, 0, 1));
-    return evMateConnector(context, { "mateConnector" : location });
+    annotation { "Name" : "Location", "Filter" : BodyType.MATE_CONNECTOR, "MaxNumberOfPicks" : 1 }
+    definition.location is Query;
+    annotation { "Name" : "Offset distance", "Description" : "Move the entire gear or set along the Location Z axis, or world Z if Location is empty. Use a negative distance to move the other way." }
+    isLength(definition.offsetDistance, ZERO_DEFAULT_LENGTH_BOUNDS);
+}
+
+function placeOf(context is Context, definition is map) returns CoordSystem
+{
+    const base = isQueryEmpty(context, definition.location) ? WORLD_COORD_SYSTEM
+            : evMateConnector(context, { "mateConnector" : definition.location });
+    if (definition.offsetDistance == undefined || definition.offsetDistance == 0 * meter)
+        return base;
+    return coordSystem(base.origin + base.zAxis * definition.offsetDistance, base.xAxis, base.zAxis);
 }

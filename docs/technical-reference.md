@@ -34,6 +34,12 @@ Paste the resulting `gear.fs` into one Feature Studio. Commit it alongside its s
 
 ## How to place a mesh
 
+In **Gear** and **Planetary gear**, **Offset distance** moves the entire feature along the selected **Location** connector’s Z axis. With no connector selected, the distance is measured from the world origin along world Z. The default is 0 mm. Negative values move toward −Z. All members and their mate connectors move together, preserving center distances and tooth geometry.
+
+**Opposite direction** leaves the offset fixed. For example, a 5 mm spur gear with a +3 mm offset starts at local Z = 3 mm and ends at 8 mm, or at −2 mm with **Opposite direction** enabled. The shifted origin defines the location end for chamfers and runout, and the apex for a bevel set.
+
+Live Onshape placement checks used a test wrapper around the exported features. A 20-tooth, module 1 mm spur gear with a 5 mm face, 4 mm axle hole setting and 20 mating teeth produced one solid at each offset. The world-origin case spanned Z = 0 to 5 mm. On a rotated connector, +5 mm gave local Z = 5 to 10 mm and −5 mm with direction reversed gave −10 to −5 mm. Both mates followed the start plane and remained 20 mm apart. At +3 mm on that connector, both planetary entry points, an external double helix, a reversed internal helix and a helical rack and pinion also passed solid count, axial extent and mate position checks. These tests invoked the features programmatically. Dialog interaction and updates to existing Part Studios remain unverified.
+
 Each gear gets a mate connector on its axis. Z is the gear axis. X runs through the middle of a tooth (through a tooth space on an internal gear).
 
 Set **Mating teeth** on an external or internal involute gear. The feature writes `#<prefix>CenterDistance` and adds a second mate connector at the mate's center. Select that connector as the next gear’s **Location** to set the center distance. The connector preserves the first gear’s axis directions. For two identical 20-tooth external spur gears, rotate the second gear by half a tooth pitch (9°) about its own axis so a tooth faces a gap.
@@ -42,7 +48,7 @@ Change **Variable prefix** when a Part Studio has more than one gear, so the var
 
 ## What differs from the FreeCAD workbench
 
-- Straight bevels use a developed back-cone involute approximation. FCGear uses a spherical involute. **Bevel set** builds the pair on one apex. The location origin is the apex, Z is the pinion axis, and the gear axis swings toward X by the shaft angle. At 90 degrees the pinion pitch angle is atan(pinion teeth / gear teeth). The two pitch angles add up to the shaft angle. A pinion tooth meets a gear space. Variables: `<prefix>PinionPitchDiameter`, `<prefix>GearPitchDiameter`, `<prefix>PinionPitchAngle`, `<prefix>GearPitchAngle`, `<prefix>ConeDistance`, `<prefix>ShaftAngle`.
+- Straight bevels use a developed back-cone involute approximation. FCGear uses a spherical involute. **Bevel set** builds the pair on one apex. The apex is at the location origin shifted by **Offset distance** along Z. The pinion axis follows Z and the gear axis swings toward X by the shaft angle. At 90 degrees the pinion pitch angle is atan(pinion teeth / gear teeth). The two pitch angles add up to the shaft angle. A pinion tooth meets a gear space. Variables: `<prefix>PinionPitchDiameter`, `<prefix>GearPitchDiameter`, `<prefix>PinionPitchAngle`, `<prefix>GearPitchAngle`, `<prefix>ConeDistance`, `<prefix>ShaftAngle`.
 - General edge fillets from the FreeCAD workbench are omitted. The straight spur tooth root can instead follow the cutter geometry described below.
 - There is no separate gear-connector solid. Use the mate connectors.
 - Timing profiles are GT2, GT3, GT5, GT8, HTD3, HTD5, and HTD8. The trapezoidal timing tool is not included; that FreeCAD command fits the fillet numerically.
@@ -70,7 +76,7 @@ For live validation, regenerate a straight gear with different sizes on all four
 
 ## Straight spur tooth runout
 
-For a shaft with teeth that fade out at one end, choose **Gear → External involute**, set **Helix angle** to 0° and enable **Tooth runout**. **Face width** is the full-depth working length from the location plane. **Runout length** is the additional axial distance over which the grooves become shallower. **Plain shaft length** adds a cylinder at the gear tip diameter after the last groove. Set it to 0 mm to end at the round face. **Opposite direction** reverses all three lengths together. An axle hole passes through the entire part.
+For a shaft with teeth that fade out at one end, choose **Gear → External involute**, set **Helix angle** to 0° and enable **Tooth runout**. **Face width** is the full-depth working length from the plane through the offset origin perpendicular to local Z. **Runout length** is the additional axial distance over which the grooves become shallower. **Plain shaft length** adds a cylinder at the gear tip diameter after the last groove. Set it to 0 mm to end at the round face. **Opposite direction** reverses all three lengths together. An axle hole passes through the entire part.
 
 For example, module 1 mm, 20 teeth, 20° pressure angle, a 5 mm face, 8 mm runout and 3 mm plain shaft give a 16 mm long part with a 22 mm shaft diameter at standard addendum and zero shift. Only the first 5 mm counts as full-depth meshing width.
 
@@ -207,6 +213,7 @@ python3 -m unittest discover -s python -p test_spur_profile.py -v
 python3 -m unittest discover -s python -p test_spur_entities.py -v
 python3 -m unittest discover -s python -p test_spur_runout.py -v
 python3 -m unittest discover -s python -p test_gear_chamfers.py -v
+python3 -m unittest discover -s python -p test_gear_placement.py -v
 python3 -m unittest discover -s python -p 'test_planetary*.py' -v
 python3 -m unittest discover -s python -p test_featurescript_export.py -v
 python3 -m unittest discover -s python -p test_helical_smooth.py -v
