@@ -2,7 +2,7 @@
 
 [`cycloidal_drive.fs`](../cycloidal_drive.fs) is a complete, independent Feature Studio. It creates one or two cycloid discs, a one-piece eccentric shaft, the ring pins and the output pins, all in mesh. Edit it directly at the repository root. The gear build leaves it untouched.
 
-**Status:** the equations and recorded geometry pass local checks. The feature has not yet been compiled or regenerated in Onshape. See [validation](#validation).
+**Onshape testing** confirmed the default geometry and selected variants. Check engagement separately when increasing clearance. See [validation](#validation).
 
 ## Install
 
@@ -38,7 +38,9 @@ The feature does not make the housing, output flanges or bearings. Use the pin p
 | **Input angle** | 0° | Turns the mechanism for checking. |
 | **Location**, **Variable prefix** | origin, `cycloid` | The connector Z axis is the input axis. The lower face of disc 1 sits at Z = 0. |
 
-After each change the feature reports K1, the thinnest disc wall, the diameter the disc sweeps, the free play and how to mount disc 2. It stops on overlapping pins, an undercut disc, holes that break through, or a bearing that cannot be fitted.
+The feature reports K1, a conservative lower bound for the disc wall, the swept diameter, estimated free play and how to mount disc 2. The K1 input uses the installed pin circle radius `R`. The reported K1 and undercut calculation use the reduced generating radius `r`, so a nonzero reduction makes the reported value higher.
+
+**Check engagement.** Keep pin circle reduction plus profile offset below twice the eccentricity. Otherwise the disc’s maximum reach `r + 2e − q` cannot exceed the innermost ring radius `R − p`. The feature currently accepts this condition. With the defaults and a 2.1 mm profile offset, the maximum reach is 28.37 mm and the pins start at 28.50 mm. The disc cannot drive against them. Passing this check alone does not guarantee useful contact.
 
 It writes `#<prefix>Ratio`, `RingPins`, `Eccentricity`, `K1`, `OutputHoleDiameter`, `SweepDiameter`, `MinimumWall` and `FreePlay`. If the ring pins sit in a cylindrical housing, keep the bore between pins larger than `SweepDiameter`.
 
@@ -75,11 +77,11 @@ The disc edge is `B` moved inward by `q` along its normal. At input angle `φ` t
 - `K1 ≤ (n − 2)/(2n − 1)`: `r (1 + K1)² / (1 + n K1)`, at the lobe tip.
 - Otherwise: `r √(27 z (1 − K1²) / (n + 1)³)`, on the lobe shoulder.
 
-**Free play.** With the input locked and perfect parts, the total output play in radians is
+**Free play.** With the input locked and perfect parts, the feature estimates the total output play in radians as
 
 `2 (offset + reduction √(1 − K1²)) / (e z) + 2 × hole clearance / output pin circle radius`
 
-Bearing clearance, tolerances and deflection add to this.
+The estimate ignores the angular position of the individual pins. Check multiple input angles and measure lost motion under a specified reversing torque. Bearing clearance, tolerances and deflection also affect the measurement.
 
 **Identical discs.** Disc 2 needs its lobes shifted half a pitch relative to its holes. If `2 z j / holes` is an odd integer for some whole `j`, turning disc 1 by `j` hole pitches does this. Otherwise the feature offsets the holes by a quarter lobe pitch, and disc 2 is disc 1 flipped over. Either way you make one part twice.
 
@@ -102,6 +104,24 @@ Run `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s python -p test_cy
 
 - **Numerical checks:** passed. They cover the profile, tangents, undercut limit, running clearance through a turn, disc indexing, free play and spline density.
 - **Local source checks:** passed. The whole feature was also run once through a mock geometry layer for eight designs at six input angles. Ring gaps, hole gaps, eccentrics and both discs matched the predictions, and the largest spline error over 147 random designs was 0.41 µm. That harness is not in the repository and is not a FeatureScript compiler.
-- **Live Onshape checks:** pending. Compile the Feature Studio, then regenerate the defaults and expect 32 solids: 2 discs, 1 shaft, 21 ring pins and 8 output pins. Check for interference at input angles 0°, 17° and 90°. Then try one disc, 11:1 with 5 output pins (flipped disc), a bored shaft, rollers, and a nondefault location.
+
+### Live Onshape checks
+
+On 2026-12-23 the Onshape MCP `test_feature` tool compiled and evaluated the original file from `596c412` with its 3095 header and import. Additional runs used temporary diagnostics to count bodies and measure distances in the test Part Studio. Each case below left zero sheets. Neither disc collided with any other solid in its nominal pose.
+
+| Test case | Solids | Observation |
+|---|---:|---|
+| Defaults at 0°, 17° and 90° | 32 each | Two discs, one shaft, 21 ring pins and eight output pins. Across both discs and all three angles the minimum ring gaps ranged from 0.02206 to 0.02212 mm. Output pin gaps were 0.050 mm. |
+| Single disc | 31 | Minimum shaft gap of 3 mm |
+| 11 lobes, five output pins, 17° input | 20 | Flipped-disc configuration with 0.050 mm output pin gaps |
+| Rollers and Ø8 mm shaft bore | 61 | Includes 29 separate rollers |
+| Ø8 mm shaft bore, connector at (12, 34, 56) mm with local Z along world X | 32 | Disc 1 extended from X = 12 to 25 mm. Measured shaft bore radius was 4 mm. |
+
+Two additional tests deliberately changed the relative angles in temporary copies of the feature.
+
+- With the discs held in their nominal poses, advancing only the output pins by 0.15° caused collisions at 0° input. At 21.4286° input the same advance left a 0.00141 mm gap. This checks the angle dependence of the hole clearance alone.
+- With a 2.1 mm profile offset, the original phase gave a ring gap over 2 mm. Rotating the lobe profile by half a pitch to align a tip with the nearest ring pin on disc 1 left 0.130 mm, confirming the reach calculation above.
+
+These runs sampled static poses. Interactive dialog edits, a continuous motion sweep in Onshape and physical assembly remain unverified.
 
 The feature does not calculate strength, bearing life, contact stress or efficiency.
